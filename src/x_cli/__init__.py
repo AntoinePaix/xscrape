@@ -9,6 +9,7 @@ from x_cli.config import Settings
 from x_cli.downloader import Downloader
 from x_cli.downloader import DownloadJob
 from x_cli.downloader import DownloadStats
+from x_cli.downloader import folder_name
 from x_cli.downloader import jobs_for
 from x_cli.downloader import jobs_from
 from x_cli.errors import AuthError
@@ -65,6 +66,7 @@ __all__ = [
     "XClient",
     "XError",
     "__version__",
+    "folder_name",
     "get_user",
     "jobs_for",
     "jobs_from",

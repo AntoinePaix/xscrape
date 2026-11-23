@@ -119,3 +119,20 @@ def test_a_failing_source_is_raised_after_the_queued_jobs(tmp_path):
 def test_concurrency_must_be_positive():
     with pytest.raises(ValueError):
         Downloader(FakeClient({}), concurrency=0)
+
+
+@pytest.mark.parametrize(
+    ("query", "name"),
+    [
+        ("from:NASA filter:media", "from_NASA_filter_media"),
+        ("#eclipse lang:en", "#eclipse_lang_en"),
+        ("  ../../etc  ", "etc"),
+        ("éclipse totale", "éclipse_totale"),
+        ("?!", "search"),
+        ("x" * 200, "x" * 80),
+    ],
+)
+def test_folder_name(query, name):
+    from x_cli.downloader import folder_name
+
+    assert folder_name(query) == name

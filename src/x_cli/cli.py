@@ -40,12 +40,14 @@ from x_cli.curl_import import operation as curl_operation
 from x_cli.curl_import import parse_curl
 from x_cli.curl_import import update_env_file
 from x_cli.downloader import Downloader
+from x_cli.downloader import folder_name
 from x_cli.downloader import jobs_from
 from x_cli.errors import XError
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
 from x_cli.proxies import load_proxy_file
 from x_cli.proxies import mask_proxy
+from x_cli.search import TWEET_PRODUCTS
 from x_cli.search import Product
 from x_cli.search import search
 from x_cli.search import search_lists
@@ -378,15 +380,31 @@ def tweets_command(
 
 @app.command("download")
 def download_command(
-    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    username: Annotated[
+        str | None,
+        typer.Argument(help="Username, with or without @, or profile URL (or use --search)."),
+    ] = None,
+    query: Annotated[
+        str | None,
+        typer.Option("--search", "-s", help="Download from the results of this search instead of an account."),
+    ] = None,
     tab: TabOpt = Tab.media,
+    product: Annotated[
+        Product,
+        typer.Option(
+            "--product",
+            "-p",
+            case_sensitive=False,
+            help="With --search: tab of the search page, top, latest or media.",
+        ),
+    ] = Product.media,
     limit: Annotated[
         int | None,
         typer.Option("--limit", "-n", min=1, help="Maximum number of tweets to take files from (default: all)."),
     ] = None,
     directory: Annotated[
         Path,
-        typer.Option("--dir", "-d", help="Download root folder: files go to DIR/USERNAME/."),
+        typer.Option("--dir", "-d", help="Download root folder: files go to DIR/USERNAME/ or DIR/search/QUERY/."),
     ] = Path("downloads"),
     concurrency: Annotated[
         int,
@@ -403,13 +421,22 @@ def download_command(
     verbose: VerboseOpt = 0,
     quiet: QuietOpt = False,
 ) -> None:
-    """Download the photos, videos and GIFs of an account into DIR/USERNAME/ (the media tab by default)."""
+    """Download the photos, videos and GIFs of an account (its media tab by default) into DIR/USERNAME/, or of the
+    results of a search (--search, its media tab by default) into DIR/search/QUERY/."""
+    if (username is None) == (query is None):
+        raise typer.BadParameter("give a USERNAME or --search QUERY (not both).", param_hint="USERNAME / --search")
+    if query is not None and product not in TWEET_PRODUCTS:
+        raise typer.BadParameter("only top, latest and media hold tweets.", param_hint="--product")
     net = Network.from_params(locals())
 
     async def work(client: XClient, cache: Cache) -> None:
-        user = await resolve_user(client, username, cache)
-        target = directory / user.username
-        tweets = _observed(cache, user_tweets(client, user, tab=tab, limit=limit))
+        if query is not None:
+            target = directory / "search" / folder_name(query)
+            tweets = _observed(cache, search(client, query, product=product, limit=limit))
+        else:
+            user = await resolve_user(client, username or "", cache)
+            target = directory / user.username
+            tweets = _observed(cache, user_tweets(client, user, tab=tab, limit=limit))
         progress = Progress(
             SpinnerColumn(),
             TextColumn("{task.description}"),

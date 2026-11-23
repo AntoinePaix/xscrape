@@ -11,6 +11,7 @@ tweet of a file is ``https://x.com/i/status/<tweet id>``. A retweet gives the fi
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from dataclasses import field
@@ -64,6 +65,12 @@ def jobs_for(tweet: Tweet, directory: Path) -> list[DownloadJob]:
         DownloadJob(_urls(media), directory / f"{date}_{source.id}_{number}{_suffix(media.url, media.kind)}")
         for number, media in enumerate(source.media, 1)
     ]
+
+
+def folder_name(query: str, max_length: int = 80) -> str:
+    """A folder name for a search query: ``from:NASA filter:media`` gives ``from_NASA_filter_media``."""
+    name = re.sub(r"[^\w#@-]+", "_", query, flags=re.UNICODE).strip("_.")
+    return name[:max_length].rstrip("_") or "search"
 
 
 async def jobs_from(tweets: AsyncIterator[Tweet], directory: Path) -> AsyncIterator[DownloadJob]:

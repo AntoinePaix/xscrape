@@ -255,3 +255,55 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
     assert result.exit_code == 0
     result = runner.invoke(app, ["cache", "stats"])
     assert "\n0 user(s)" in plain_output(result) or ": 0 user(s)" in plain_output(result)
+
+
+def test_download_from_a_search(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    pages = [json.loads((fixtures / f"search_page{n}.json").read_text()) for n in (1, 2, 3)]
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append((operation.name, variables["product"], variables["rawQuery"]))
+        return pages[len(calls) - 1]
+
+    class Body:
+        def __init__(self):
+            self.status_code = 200
+            self.headers = {}
+
+        async def aiter_content(self):
+            yield b"data"
+
+    @asynccontextmanager
+    async def stream(self, url):
+        yield Body()
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    monkeypatch.setattr(cli.XClient, "stream", stream)
+    result = runner.invoke(app, ["download", "--search", "from:user1 filter:media", "-d", "out", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert calls[0] == ("SearchTimeline", "Media", "from:user1 filter:media")
+    folder = tmp_path / "out" / "search" / "from_user1_filter_media"
+    # every result's files, whoever the author: 2001 photo, 2002 video, 1998 GIF (retweeted by 2005)
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "20261123_1998_1.mp4",
+        "20261123_2001_1.jpg",
+        "20261123_2002_1.mp4",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ([], "give a USERNAME or --search"),
+        (["user1", "--search", "x"], "give a USERNAME or --search"),
+        (["--search", "x", "-p", "people"], "only top, latest and media"),
+    ],
+)
+def test_download_usage_errors(args, message):
+    result = runner.invoke(app, ["download", *args])
+    assert result.exit_code == 2 and message in " ".join(plain_output(result).replace("│", " ").split())

@@ -85,6 +85,7 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `x-cli user USERNAME [-o FILE]` | Show the profile of an account as JSON |
 | `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
+| `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
 | `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
 | `x-cli cache stats` / `clear [-y]` | Cache location and number of users / empty the cache |
 | `x-cli raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
@@ -101,6 +102,8 @@ x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an accoun
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
 x-cli download NASA -n 100                                 # media of its last 100 media tweets -> downloads/NASA/
 x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
+x-cli download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
+x-cli download -s "#Artemis since:2026-11-01" -p latest    # every result with media, newest first
 x-cli raw SearchTimeline                                   # with the variables of the imported request
 x-cli raw SearchTimeline -V '{"rawQuery":"python","count":20,"querySource":"typed_query","product":"Latest"}' -o search.json
 ```
@@ -130,13 +133,13 @@ Options specific to x-cli:
 | --- | --- | --- |
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
-| `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists` |
+| `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
 | `-n`, `--limit` | `100` | `search`, `tweets`: maximum number of results; `download`: of tweets (default: all) |
 | `-t`, `--tab` | `posts` | `tweets`, `download` (`media` by default): tab of the profile, `posts`, `replies`, `reposts`, `media` |
-| `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/` |
+| `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/`, or `DIR/search/QUERY/` |
 | `-c`, `--concurrency` | `4` | `download`: files downloaded at the same time |
 | `--overwrite` | | `download`: download again the files that exist (they are skipped otherwise) |
-| `-s`, `--search` | | `cache users`: only the users whose username or name contains this |
+| `-s`, `--search` | | `download`: download from the results of this search instead of an account; `cache users`: only the users whose username or name contains this |
 | `-V`, `--variables JSON` | the imported ones | `raw`: variables of the call |
 
 ## Proxies
@@ -173,7 +176,8 @@ x-cli raw SearchTimeline --proxy-file proxies.txt
 
 Long tweets have their whole text (not cut at 280 characters), videos and GIFs the URL of their best MP4. `views`
 is missing while x.com does not show a count yet. With `-p people` each line is a `User`, with `-p lists` a
-`TwitterList` (`id`, `name`, `description`, `created_at`, `members`, `subscribers`, `private`, `owner`).
+`TwitterList` (`id`, `name`, `description`, `created_at`, `members`, `subscribers`, `private`, `owner`). `raw`
+prints the `data` of the GraphQL answer as JSON.
 
 `user` prints one `User`: `id`, `username`, `name`, `description`, `created_at`, `followers`, `following`, `tweets`,
 `verified`, `protected`, `location`, `website` (the real address, not its t.co link), `avatar` (full size) and
@@ -188,13 +192,25 @@ is missing while x.com does not show a count yet. With `-p people` each line is 
 
 ### Downloads
 
-`download` takes the tweets of a tab (`media` by default) and downloads every photo (original size), video (best
-MP4) and GIF (as MP4) into `DIR/USERNAME/`, named `<date>_<tweet id>_<n>.<ext>`, e.g. `20261123_2124903027370774900_1.mp4`;
-the tweet is `https://x.com/i/status/<tweet id>`. A retweet gives the files of the original tweet. Pages of tweets
+`download` takes the tweets of a profile tab (`media` by default), or of a search with `--search` (the `media` tab of
+the search page by default, `-p top` or `-p latest` otherwise), and downloads every photo (original size), video
+(best MP4) and GIF (as MP4). The files of an account go to `DIR/USERNAME/`, those of a search to `DIR/search/QUERY/`,
+where `QUERY` is the query with its spaces and punctuation turned into `_` (`from:NASA filter:media` gives
+`from_NASA_filter_media`). They are named `<date>_<tweet id>_<n>.<ext>`, e.g.
+`20261123_2124903027370774900_1.mp4`; the tweet is `https://x.com/i/status/<tweet id>`. `-n` counts tweets, not
+files, and tweets without media give no file. A retweet gives the files of the original tweet. Pages of tweets
 are fetched as the downloads progress (a bounded `asyncio.Queue` between the timeline and `-c` workers); each file
 is written to `NAME.part`, checked against its announced size and renamed, so an interrupted run leaves no
 half-written file under its final name, and the next run skips what is already there. The files are fetched with
 the same browser fingerprint and proxies as the API calls. The exit code is `1` if a file failed.
+
+```bash
+x-cli download NASA                                        # every media tweet of the account -> downloads/NASA/
+x-cli download NASA -t posts -n 200 -c 8                   # files of its last 200 tweets, 8 downloads at a time
+x-cli download --search "from:NASA filter:videos" -n 20    # 20 search results with videos
+x-cli download -s "eclipse filter:images" -p top -d ~/x   # top results -> ~/x/search/eclipse_filter_images/
+x-cli download -s "from:NASA" -p latest -n 100 --overwrite # download again what already exists
+```
 
 ### Cache
 
@@ -211,7 +227,7 @@ under its new name once seen again; if an old name points to the wrong account, 
 x-cli cache stats
 x-cli cache users -s nasa -n 20          # table in the terminal
 x-cli cache users -o users.jsonl         # export every cached account
-``` `raw` prints the `data` of the GraphQL answer as JSON.
+```
 
 ## Library use
 
@@ -248,10 +264,24 @@ async with XClient(Settings.load()) as client, Cache(cache_path()) as cache:
     tweets = user_tweets(client, user, tab="media", limit=50)
     stats = await Downloader(client, concurrency=4).run(jobs_from(tweets, Path("downloads/NASA")))
 ```
+
+`jobs_from` takes any async iterator of tweets, so the media of search results download the same way:
+
+```python
+from x_cli import folder_name
+
+async with XClient(Settings.load()) as client:
+    query = "from:NASA filter:media"
+    tweets = search(client, query, product="media", limit=50)
+    stats = await Downloader(client).run(jobs_from(tweets, Path("downloads/search") / folder_name(query)))
+    print(f"{stats.downloaded} files, {stats.bytes / 1e6:.1f} MB, {len(stats.failed)} failed")
+```
+
 `XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`,
-`parse_tweet`, `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`, `timeout`, `retries`,
-`proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language` and `transaction_ids`. Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`,
-`NotFoundError`, `RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
+`parse_tweet`, `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`,
+`timeout`, `retries`, `proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language` and
+`transaction_ids`. Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`, `NotFoundError`,
+`RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
 
 ## How it works
 
