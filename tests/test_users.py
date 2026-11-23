@@ -128,3 +128,47 @@ def test_username_resolved_from_the_cache(tmp_path):
     ids, first, second = asyncio.run(go())
     assert ids == ["3000", "3000"]
     assert first == ["UserByScreenName", "UserOriginalsTimeline"] and second == ["UserOriginalsTimeline"]
+
+
+def test_user_media_falls_back_to_the_posts_tab_when_the_media_tab_is_empty(caplog):
+    from x_cli.users import user_media
+
+    empty = {
+        "user": {
+            "result": {
+                "timeline": {
+                    "timeline": {
+                        "instructions": [
+                            {"type": "TimelineAddEntries", "entries": []},
+                            {"type": "TimelineTerminateTimeline", "direction": "Bottom"},
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    posts = fixture("user_tweets_page1")
+    entries = posts["user"]["result"]["timeline"]["timeline"]["instructions"][2]["entries"]
+    photo = {"type": "photo", "media_url_https": "https://pbs.twimg.com/media/P.jpg", "original_info": {}}
+    legacy = entries[0]["content"]["itemContent"]["tweet_results"]["result"]["legacy"]  # tweet 3001
+    legacy["extended_entities"] = {"media": [photo]}
+    client = FakeClient(empty, posts, fixture("user_tweets_page3"))
+
+    async def go():
+        return [t.id async for t in user_media(client, User(id="101", username="user1"))]
+
+    assert asyncio.run(go()) == ["3001"]  # only the post with media
+    assert [c[0] for c in client.calls] == ["UserVideoTimeline", "UserOriginalsTimeline", "UserOriginalsTimeline"]
+    assert "media tab of @user1 is empty" in caplog.text
+
+
+def test_user_media_uses_the_media_tab_when_it_has_tweets():
+    from x_cli.users import user_media
+
+    client = FakeClient(fixture("user_tweets_page1"))
+
+    async def go():
+        return [t.id async for t in user_media(client, User(id="101", username="user1"), limit=2)]
+
+    assert asyncio.run(go()) == ["3000", "3001"]
+    assert [c[0] for c in client.calls] == ["UserVideoTimeline"]

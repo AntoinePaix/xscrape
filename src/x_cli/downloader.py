@@ -73,6 +73,17 @@ def folder_name(query: str, max_length: int = 80) -> str:
     return name[:max_length].rstrip("_") or "search"
 
 
+async def with_media(tweets: AsyncIterator[Tweet], limit: int | None = None) -> AsyncIterator[Tweet]:
+    """The tweets that have files (of their own, or of the tweet they retweet), up to ``limit`` of them."""
+    count = 0
+    async for tweet in tweets:
+        if (tweet.retweeted or tweet).media:
+            count += 1
+            yield tweet
+            if limit is not None and count >= limit:
+                return
+
+
 async def jobs_from(tweets: AsyncIterator[Tweet], directory: Path) -> AsyncIterator[DownloadJob]:
     async for tweet in tweets:
         for job in jobs_for(tweet, directory):

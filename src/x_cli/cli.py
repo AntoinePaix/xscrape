@@ -44,6 +44,7 @@ from x_cli.curl_import import update_env_file
 from x_cli.downloader import Downloader
 from x_cli.downloader import folder_name
 from x_cli.downloader import jobs_from
+from x_cli.downloader import with_media
 from x_cli.errors import XError
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
@@ -60,6 +61,7 @@ from x_cli.users import Tab
 from x_cli.users import clean_username
 from x_cli.users import get_user
 from x_cli.users import resolve_user
+from x_cli.users import user_media
 from x_cli.users import user_tweets
 
 log = logging.getLogger("x_cli")
@@ -392,7 +394,7 @@ def download_command(
         str | None,
         typer.Option("--search", "-s", help="Download from the results of this search instead of an account."),
     ] = None,
-    tab: TabOpt = Tab.media,
+    tab: TabOpt = Tab.posts,
     product: Annotated[
         Product,
         typer.Option(
@@ -404,7 +406,9 @@ def download_command(
     ] = Product.media,
     limit: Annotated[
         int | None,
-        typer.Option("--limit", "-n", min=1, help="Maximum number of tweets to take files from (default: all)."),
+        typer.Option(
+            "--limit", "-n", min=1, help="Maximum number of tweets with media to download from (default: all)."
+        ),
     ] = None,
     directory: Annotated[
         Path,
@@ -425,7 +429,7 @@ def download_command(
     verbose: VerboseOpt = 0,
     quiet: QuietOpt = False,
 ) -> None:
-    """Download the photos, videos and GIFs of an account (its media tab by default) into DIR/USERNAME/, or of the
+    """Download the photos, videos and GIFs of an account (its posts tab by default) into DIR/USERNAME/, or of the
     results of a search (--search, its media tab by default) into DIR/search/QUERY/."""
     if (username is None) == (query is None):
         raise typer.BadParameter("give a USERNAME or --search QUERY (not both).", param_hint="USERNAME / --search")
@@ -436,11 +440,14 @@ def download_command(
     async def work(client: XClient, cache: Cache) -> None:
         if query is not None:
             target = directory / "search" / folder_name(query)
-            tweets = _observed(cache, search(client, query, product=product, limit=limit))
+            tweets = _observed(cache, with_media(search(client, query, product=product), limit))
         else:
             user = await resolve_user(client, username or "", cache)
             target = directory / user.username
-            tweets = _observed(cache, user_tweets(client, user, tab=tab, limit=limit))
+            if tab == Tab.media:  # with the posts tab as a fallback, for the accounts marked as sensitive
+                tweets = _observed(cache, user_media(client, user, limit=limit))
+            else:
+                tweets = _observed(cache, with_media(user_tweets(client, user, tab=tab), limit))
         progress = Progress(
             SpinnerColumn(),
             TextColumn("{task.description}"),

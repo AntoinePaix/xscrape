@@ -100,7 +100,7 @@ x-cli search python -p lists                               # lists
 x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
 x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
-x-cli download NASA -n 100                                 # media of its last 100 media tweets -> downloads/NASA/
+x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
 x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
 x-cli download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
 x-cli download -s "#Artemis since:2026-11-01" -p latest    # every result with media, newest first
@@ -134,8 +134,8 @@ Options specific to x-cli:
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
-| `-n`, `--limit` | `100` | `search`, `tweets`: maximum number of results; `download`: of tweets (default: all) |
-| `-t`, `--tab` | `posts` | `tweets`, `download` (`media` by default): tab of the profile, `posts`, `replies`, `reposts`, `media` |
+| `-n`, `--limit` | `100` | `search`, `tweets`: maximum number of results; `download`: of tweets with media (default: all) |
+| `-t`, `--tab` | `posts` | `tweets`, `download`: tab of the profile, `posts`, `replies`, `reposts` or `media` |
 | `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/`, or `DIR/search/QUERY/` |
 | `-c`, `--concurrency` | `4` | `download`: files downloaded at the same time |
 | `--overwrite` | | `download`: download again the files that exist (they are skipped otherwise) |
@@ -192,21 +192,28 @@ prints the `data` of the GraphQL answer as JSON.
 
 ### Downloads
 
-`download` takes the tweets of a profile tab (`media` by default), or of a search with `--search` (the `media` tab of
-the search page by default, `-p top` or `-p latest` otherwise), and downloads every photo (original size), video
-(best MP4) and GIF (as MP4). The files of an account go to `DIR/USERNAME/`, those of a search to `DIR/search/QUERY/`,
+`download` takes the tweets of a profile tab (`posts` by default: the pinned tweet, then the account's tweets and
+threads, without retweets), or of a search with `--search` (the `media` tab of the search page by default, `-p top`
+or `-p latest` otherwise), and downloads every photo (original size), video (best MP4) and GIF (as MP4) of the tweets
+that have some. The files of an account go to `DIR/USERNAME/`, those of a search to `DIR/search/QUERY/`,
 where `QUERY` is the query with its spaces and punctuation turned into `_` (`from:NASA filter:media` gives
 `from_NASA_filter_media`). They are named `<date>_<tweet id>_<n>.<ext>`, e.g.
-`20261123_2124903027370774900_1.mp4`; the tweet is `https://x.com/i/status/<tweet id>`. `-n` counts tweets, not
-files, and tweets without media give no file. A retweet gives the files of the original tweet. Pages of tweets
+`20261123_2124903027370774900_1.mp4`; the tweet is `https://x.com/i/status/<tweet id>`. `-n` counts tweets with
+media, not files (a tweet can hold up to 4 photos) nor the tweets without media, which are passed over. A retweet gives the files of the original tweet. Pages of tweets
 are fetched as the downloads progress (a bounded `asyncio.Queue` between the timeline and `-c` workers); each file
 is written to `NAME.part`, checked against its announced size and renamed, so an interrupted run leaves no
 half-written file under its final name, and the next run skips what is already there. The files are fetched with
 the same browser fingerprint and proxies as the API calls. The exit code is `1` if a file failed.
 
+x.com sends an empty media tab for the accounts it marks as sensitive (their profile opens with a "may include
+sensitive content" warning); `-t media` then takes the media of the posts tab instead, with a warning. The default
+`posts` tab is not affected.
+
 ```bash
-x-cli download NASA                                        # every media tweet of the account -> downloads/NASA/
-x-cli download NASA -t posts -n 200 -c 8                   # files of its last 200 tweets, 8 downloads at a time
+x-cli download NASA                                        # every post with media -> downloads/NASA/
+x-cli download NASA -n 200 -c 8                            # its last 200 posts with media, 8 downloads at a time
+x-cli download NASA -t replies -n 50                       # media of its tweets and replies
+x-cli download NASA -t media                               # its media tab instead
 x-cli download --search "from:NASA filter:videos" -n 20    # 20 search results with videos
 x-cli download -s "eclipse filter:images" -p top -d ~/x   # top results -> ~/x/search/eclipse_filter_images/
 x-cli download -s "from:NASA" -p latest -n 100 --overwrite # download again what already exists
@@ -264,15 +271,18 @@ from x_cli import Downloader
 from x_cli import jobs_from
 from x_cli import resolve_user
 from x_cli import user_tweets
+from x_cli import with_media
 from x_cli.config import cache_path
 
 async with XClient(Settings.load()) as client, Cache(cache_path()) as cache:
     user = await resolve_user(client, "NASA", cache)  # cache first, then x.com
-    tweets = user_tweets(client, user, tab="media", limit=50)
+    tweets = with_media(user_tweets(client, user, tab="posts"), limit=50)  # its last 50 posts with media
     stats = await Downloader(client, concurrency=4).run(jobs_from(tweets, Path("downloads/NASA")))
 ```
 
-`jobs_from` takes any async iterator of tweets, so the media of search results download the same way:
+`with_media(tweets, limit)` keeps the tweets that have files, and `user_media(client, user, limit=…)` reads the media
+tab with the fallback above. `jobs_from` takes any async iterator of tweets, so the media of search results download
+the same way:
 
 ```python
 from x_cli import folder_name

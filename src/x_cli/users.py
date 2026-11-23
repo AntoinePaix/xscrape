@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING
 from x_cli import operations
 from x_cli.client import BASE
 from x_cli.client import XClient
+from x_cli.downloader import with_media
 from x_cli.errors import NotFoundError
 from x_cli.models import Tweet
 from x_cli.models import User
@@ -19,6 +21,7 @@ from x_cli.timelines import paginate
 if TYPE_CHECKING:
     from x_cli.cache import Cache
 
+log = logging.getLogger(__name__)
 PAGE_SIZE = 20  # what the web app asks for
 
 
@@ -102,4 +105,34 @@ async def user_tweets(
         limit=limit,
         referer=f"{BASE}/{user.username}{PATH[tab]}",
     ):
+        yield tweet
+
+
+async def user_media(
+    client: XClient,
+    user: User | str,
+    *,
+    limit: int | None = None,
+    cache: Cache | None = None,
+) -> AsyncIterator[Tweet]:
+    """Yield the tweets with photos, videos or GIFs of an account, newest first.
+
+    From its media tab; when that tab is empty, from its posts tab, keeping the tweets with media. x.com sends an
+    empty media tab for the accounts it marks as sensitive (their profile opens with a warning), whose posts still
+    hold the media. ``limit`` counts tweets with media in both cases.
+    """
+    if not isinstance(user, User):
+        user = await resolve_user(client, user, cache)
+    count = 0
+    async for tweet in user_tweets(client, user, tab=Tab.media, limit=limit):
+        count += 1
+        yield tweet
+    if count:
+        return
+    log.warning(
+        "The media tab of @%s is empty (x.com empties it for accounts marked as sensitive): taking the media of its "
+        "posts instead.",
+        user.username,
+    )
+    async for tweet in with_media(user_tweets(client, user, tab=Tab.posts), limit):
         yield tweet

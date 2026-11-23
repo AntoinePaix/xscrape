@@ -12,6 +12,7 @@ from x_cli.downloader import DownloadStats
 from x_cli.downloader import folder_name
 from x_cli.downloader import jobs_for
 from x_cli.downloader import jobs_from
+from x_cli.downloader import with_media
 from x_cli.errors import AuthError
 from x_cli.errors import ConfigError
 from x_cli.errors import NotFoundError
@@ -37,6 +38,7 @@ from x_cli.transaction import OndemandCache
 from x_cli.users import Tab
 from x_cli.users import get_user
 from x_cli.users import resolve_user
+from x_cli.users import user_media
 from x_cli.users import user_tweets
 
 __version__ = version("x-cli")
@@ -80,5 +82,7 @@ __all__ = [
     "search",
     "search_lists",
     "search_users",
+    "user_media",
     "user_tweets",
+    "with_media",
 ]

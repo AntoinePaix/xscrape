@@ -236,7 +236,7 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
     # user1's tweets only: 2001 (photo), 2005 (retweet of 1998: its GIF); not user2's video
     assert files == ["20261123_1998_1.mp4", "20261123_2001_1.jpg"]
     assert "2 downloaded" in plain_output(result)
-    assert calls == ["UserByScreenName", "UserVideoTimeline", "UserVideoTimeline"]
+    assert calls == ["UserByScreenName", "UserOriginalsTimeline", "UserOriginalsTimeline"]  # posts tab by default
 
     calls.clear()
     result = runner.invoke(app, ["tweets", "user1", "-t", "reposts", "-n", "1", "-q"])

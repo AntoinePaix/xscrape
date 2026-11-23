@@ -136,3 +136,21 @@ def test_folder_name(query, name):
     from x_cli.downloader import folder_name
 
     assert folder_name(query) == name
+
+
+def test_with_media_keeps_tweets_with_files_up_to_the_limit():
+    from x_cli.downloader import with_media
+
+    items = [
+        Tweet(id="1"),
+        Tweet(id="2", media=[PHOTO]),
+        Tweet(id="3", retweeted=Tweet(id="30", media=[GIF])),  # the retweeted tweet's files
+        Tweet(id="4"),
+        Tweet(id="5", media=[VIDEO]),
+    ]
+
+    async def collect(limit):
+        return [t.id async for t in with_media(tweets(*items), limit)]
+
+    assert asyncio.run(collect(None)) == ["2", "3", "5"]
+    assert asyncio.run(collect(2)) == ["2", "3"]
