@@ -7,7 +7,7 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from types import TracebackType
@@ -125,7 +125,7 @@ class XClient:
             attempt += 1
 
     @asynccontextmanager
-    async def stream(self, url: str) -> AsyncIterator[Any]:
+    async def stream(self, url: str) -> AsyncGenerator[Any, None]:
         """A streamed GET of a media file (pbs.twimg.com, video.twimg.com), through the current proxy.
 
         The response has ``status_code``, ``headers`` and ``aiter_content()``; it is closed on exit. Only network
