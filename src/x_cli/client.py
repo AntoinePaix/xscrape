@@ -25,6 +25,7 @@ from x_cli.operations import Operation
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
 from x_cli.proxies import mask_proxy
+from x_cli.transaction import OndemandCache
 from x_cli.transaction import TransactionIds
 
 BASE = "https://x.com"
@@ -45,7 +46,8 @@ class XClient:
     are sent again up to ``retries`` times; on HTTP 429 the client waits for the end of the rate-limit window
     (``x-rate-limit-reset``) when ``wait_on_rate_limit``. With ``proxies``, one proxy is used at a time and the
     next one takes over when it fails. Each GraphQL call carries an ``x-client-transaction-id`` header unless
-    ``transaction_ids`` is false. ``session`` replaces the HTTP session (for tests).
+    ``transaction_ids`` is false; with an ``ondemand_cache``, the ``ondemand.s`` script it needs is kept on disk
+    between runs. ``session`` replaces the HTTP session (for tests).
     """
 
     def __init__(
@@ -59,6 +61,7 @@ class XClient:
         wait_on_rate_limit: bool = True,
         language: str = "en",
         transaction_ids: bool = True,
+        ondemand_cache: OndemandCache | None = None,
         session: Any = None,
     ) -> None:
         self.settings = settings
@@ -68,6 +71,7 @@ class XClient:
         self.language = language
         self.bearer = settings.bearer
         self.transaction_ids = transaction_ids
+        self.ondemand_cache = ondemand_cache
         self._home_html: str | None = None
         self._transactions: TransactionIds | None = None
         # A logged-in session should keep one address: stick to a proxy until it fails.
@@ -184,12 +188,31 @@ class XClient:
         log.debug("Bearer token read from %s", script.group(0))
         return self.bearer
 
-    async def ensure_transactions(self) -> TransactionIds | None:
-        """The generator of ``x-client-transaction-id`` values, built from the home page on first use."""
+    async def ensure_transactions(self, *, fresh: bool = False) -> TransactionIds | None:
+        """The generator of ``x-client-transaction-id`` values, built from the home page on first use.
+
+        The ``ondemand.s`` script comes from ``ondemand_cache`` when it holds a recent copy, unless ``fresh``.
+        """
         if self.transaction_ids and self._transactions is None:
             home = await self._home()
-            ondemand = await self._send("GET", TransactionIds.ondemand_url(home))
-            self._transactions = TransactionIds(home, ondemand.text or "")
+            url = TransactionIds.ondemand_url(home)
+            cache = self.ondemand_cache
+            script = None if fresh or cache is None else await cache.get(url)
+            if script is None:
+                script = (await self._send("GET", url)).text or ""
+                if cache is not None:
+                    await cache.put(url, script)
+            else:
+                log.debug("%s from %s", url.rsplit("/", 1)[-1], cache.directory if cache else "")
+                try:
+                    self._transactions = TransactionIds(home, script)
+                except XError:  # an unusable saved copy: download it again
+                    log.info("The saved %s is unusable, downloading it again", url.rsplit("/", 1)[-1])
+                    script = (await self._send("GET", url)).text or ""
+                    if cache is not None:
+                        await cache.put(url, script)
+            if self._transactions is None:
+                self._transactions = TransactionIds(home, script)
             log.debug("x-client-transaction-id generator ready")
         return self._transactions
 
@@ -201,6 +224,7 @@ class XClient:
             # A new x.com build changes the transaction-id key: reload it once before giving up.
             log.info("%s: HTTP 404, reloading x.com's home page for a fresh x-client-transaction-id", operation.name)
             self._home_html = self._transactions = None
+            await self.ensure_transactions(fresh=True)  # not the saved ondemand.s: it may be what failed
             resp = await self._call(operation, variables, referer)
         return self._decode(resp, operation.name)
 

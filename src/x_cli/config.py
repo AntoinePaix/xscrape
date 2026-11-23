@@ -106,3 +106,8 @@ def cache_path() -> Path:
     """The SQLite cache file: ``$X_CLI_CACHE_DIR/cache.db`` (environment or ``.env``), else ``~/.cache/x-cli``."""
     directory = load_env().get("X_CLI_CACHE_DIR")
     return (Path(directory).expanduser() if directory else CACHE_DIR) / "cache.db"
+
+
+def ondemand_dir() -> Path:
+    """Where x.com's ``ondemand.s`` script is kept between runs: ``ondemand/`` next to the cache database."""
+    return cache_path().parent / "ondemand"

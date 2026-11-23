@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from collections.abc import Awaitable
 from collections.abc import Callable
@@ -34,6 +35,7 @@ from x_cli.config import Settings
 from x_cli.config import cache_path
 from x_cli.config import dotenv_candidates
 from x_cli.config import load_env
+from x_cli.config import ondemand_dir
 from x_cli.config import parse_cookies
 from x_cli.curl_import import credentials
 from x_cli.curl_import import operation as curl_operation
@@ -53,6 +55,7 @@ from x_cli.search import search
 from x_cli.search import search_lists
 from x_cli.search import search_users
 from x_cli.timelines import T
+from x_cli.transaction import OndemandCache
 from x_cli.users import Tab
 from x_cli.users import clean_username
 from x_cli.users import get_user
@@ -198,6 +201,7 @@ def _run(net: Network, work: Callable[[XClient, Cache], Awaitable[None]]) -> Non
                 retries=net.retries,
                 proxies=pool,
                 wait_on_rate_limit=net.wait,
+                ondemand_cache=OndemandCache(ondemand_dir()),
             ) as client,
             Cache(cache_path()) as cache,
         ):
@@ -578,16 +582,23 @@ def cache_stats() -> None:
 
     async def work(cache: Cache) -> None:
         console.print(f"[bold]{cache.path}[/]: {await cache.count()} user(s)")
+        scripts = sorted(ondemand_dir().glob("ondemand.s.*.js"))
+        for script in scripts:
+            age = (time.time() - script.stat().st_mtime) / 3600
+            console.print(f"[bold]{script}[/]: saved {age:.1f} h ago (downloaded again after 24 h)")
+        if not scripts:
+            console.print(f"[bold]{ondemand_dir()}[/]: no ondemand.s script saved")
 
     _run_cache(work)
 
 
 @cache_app.command("clear")
 def cache_clear(yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask.")] = False) -> None:
-    """Delete every cached user."""
+    """Delete every cached user, and the saved ondemand.s script."""
     if not yes:
-        typer.confirm("Delete all cached users?", abort=True)
+        typer.confirm("Delete all cached users and the saved ondemand.s script?", abort=True)
     _run_cache(lambda cache: cache.clear())
+    OndemandCache(ondemand_dir()).clear()
     console.print("[green]Cache cleared.[/]")
 
 

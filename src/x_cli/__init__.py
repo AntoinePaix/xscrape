@@ -33,6 +33,7 @@ from x_cli.search import Product
 from x_cli.search import search
 from x_cli.search import search_lists
 from x_cli.search import search_users
+from x_cli.transaction import OndemandCache
 from x_cli.users import Tab
 from x_cli.users import get_user
 from x_cli.users import resolve_user
@@ -52,6 +53,7 @@ __all__ = [
     "Downloader",
     "Media",
     "NotFoundError",
+    "OndemandCache",
     "Operation",
     "Page",
     "Product",

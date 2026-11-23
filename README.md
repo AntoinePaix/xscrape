@@ -71,7 +71,7 @@ x-cli config show                       # where the session comes from, known op
 | `X_CLI_BEARER` | Bearer token of the web app; without it, it is read from x.com's main script |
 | `X_CLI_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
 | `X_CLI_ENV_FILE` | Path of a `.env` file to load first |
-| `X_CLI_CACHE_DIR` | Folder of the cache database (default `~/.cache/x-cli`) |
+| `X_CLI_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/x-cli`) |
 
 Real environment variables take precedence over the `.env` file. **Never commit `.env` or `*.curl` files**: they
 hold your session. They are listed in `.gitignore`, the pre-commit hooks refuse them, and `pyproject.toml` leaves
@@ -87,7 +87,7 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
 | `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
 | `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
-| `x-cli cache stats` / `clear [-y]` | Cache location and number of users / empty the cache |
+| `x-cli cache stats` / `clear [-y]` | Cache location, number of users and age of the saved `ondemand.s` / empty the cache |
 | `x-cli raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
 | `x-cli config import-curl FILE` | Save the session and the GraphQL operation of a request copied as cURL |
 | `x-cli config show` | Show where the session comes from and the known operations |
@@ -223,10 +223,17 @@ value that a sighting does not give never erases a known one.
 never seen. `user` always fetches the profile (and updates the cache). An account that changed its username is found
 under its new name once seen again; if an old name points to the wrong account, run `x-cli cache clear`.
 
+The same folder keeps x.com's `ondemand.s` script, needed for the transaction ids (see
+[How it works](#how-it-works)), in `ondemand/`. A run reuses the saved copy for 24 hours, then downloads it again;
+it also downloads it again as soon as x.com names a new script, when the saved copy is unusable, and on the retry
+after a `404`. Only the newest script is kept. Nothing breaks if the folder is missing or read-only: the script is
+then downloaded on every run, as without a cache.
+
 ```bash
-x-cli cache stats
+x-cli cache stats                        # users, and the saved ondemand.s with its age
 x-cli cache users -s nasa -n 20          # table in the terminal
 x-cli cache users -o users.jsonl         # export every cached account
+x-cli cache clear -y                     # delete the users and the saved ondemand.s
 ```
 
 ## Library use
@@ -279,8 +286,9 @@ async with XClient(Settings.load()) as client:
 
 `XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`,
 `parse_tweet`, `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`,
-`timeout`, `retries`, `proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language` and
-`transaction_ids`. Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`, `NotFoundError`,
+`timeout`, `retries`, `proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language`,
+`transaction_ids` and `ondemand_cache` (an `OndemandCache(directory, max_age=86400)`, as the commands use with
+`x_cli.config.ondemand_dir()`; without it, the script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`, `NotFoundError`,
 `RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
 
 ## How it works
@@ -295,9 +303,15 @@ async with XClient(Settings.load()) as client:
 - **Transaction id.** The web app signs each call with an `x-client-transaction-id` header, and x.com answers `404`
   to searches without a valid one (a value copied from the browser does not work either). It is computed from the
   method, the path, the time and keys of x.com's home page and `ondemand.s` script, by the
-  [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library; x-cli fetches the home page
-  once per run, through its own session and proxies, and reloads it once if a call still gets a `404` (a new x.com
-  build changes the keys).
+  [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library. x-cli fetches its inputs
+  through its own session and proxies:
+  - the home page, once per run: it holds the key and names the current `ondemand.s` script;
+  - the `ondemand.s` script (`abs.twimg.com/responsive-web/client-web/ondemand.s.<hash>a.js`), from the cache when
+    a copy less than 24 hours old is saved, else from x.com, then saved. Its URL names its content, so a copy stays
+    valid until x.com ships another script; the 24-hour refresh is a safety net. This saves one request per run.
+
+  The ids are then computed locally for each call. If a call still gets a `404` (a new x.com build changes the
+  keys), x-cli downloads the home page and the script again, ignoring the saved copy, and tries the call once more.
 - **Rate limits.** Each endpoint has a quota per 15-minute window. The answers give `x-rate-limit-remaining` and
   `x-rate-limit-reset`; on HTTP 429 the client waits until the reset (`--no-wait` to stop instead).
 
@@ -356,7 +370,7 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 src/x_cli/
 ├── cli.py          # command line (typer): search, user, tweets, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
-├── transaction.py  # x-client-transaction-id header (XClientTransaction library)
+├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
 ├── users.py        # profiles, the tabs of a profile

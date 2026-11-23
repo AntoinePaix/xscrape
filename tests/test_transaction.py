@@ -49,3 +49,49 @@ def test_unusable_pages_are_clean_errors():
         TransactionIds.ondemand_url("<html></html>")
     with pytest.raises(XError, match="x-client-transaction-id"):
         TransactionIds("<html></html>", ONDEMAND_JS)
+
+
+def test_ondemand_cache_round_trip_age_and_cleanup(tmp_path):
+    import asyncio
+    import os
+
+    from x_cli.transaction import OndemandCache
+
+    cache = OndemandCache(tmp_path / "ondemand", max_age=3600)
+    newer = "https://abs.twimg.com/responsive-web/client-web/ondemand.s.ffff00a.js"
+
+    async def go():
+        assert await cache.get(ONDEMAND_URL) is None  # nothing saved yet
+        await cache.put(ONDEMAND_URL, ONDEMAND_JS)
+        assert await cache.get(ONDEMAND_URL) == ONDEMAND_JS
+        assert await cache.get(newer) is None  # another script: not this copy
+
+        path = cache.path(ONDEMAND_URL)
+        old = time.time() - 7200
+        os.utime(path, (old, old))
+        assert await cache.get(ONDEMAND_URL) is None  # older than max_age
+
+        await cache.put(newer, "new script")
+        assert [p.name for p in cache.directory.iterdir()] == ["ondemand.s.ffff00a.js"]  # the old copy is gone
+
+        await cache.put("https://evil.example/../../ondemand.s.js?x", "x")  # not a script name: not saved
+        assert cache.path("https://abs.twimg.com/x/../../etc/passwd") is None
+        return cache.clear()
+
+    assert asyncio.run(go()) == 1 and not list(cache.directory.iterdir())
+
+
+def test_ondemand_cache_never_fails_a_run(tmp_path):
+    import asyncio
+
+    from x_cli.transaction import OndemandCache
+
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    cache = OndemandCache(blocker / "ondemand")  # its folder cannot be created
+
+    async def go():
+        await cache.put(ONDEMAND_URL, ONDEMAND_JS)
+        return await cache.get(ONDEMAND_URL)
+
+    assert asyncio.run(go()) is None

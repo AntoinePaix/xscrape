@@ -171,3 +171,38 @@ def test_404_reloads_the_transaction_key_once():
     assert data == {"z": 1} and len(session.requests) == 6
     with pytest.raises(NotFoundError, match="x-client-transaction-id"):
         call(home, ondemand, FakeResponse(404, {}), home, ondemand, FakeResponse(404, {}), transaction_ids=True)
+
+
+def test_ondemand_script_is_reused_from_disk(tmp_path):
+    from x_cli.transaction import OndemandCache
+
+    cache = OndemandCache(tmp_path)
+    home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
+    _, first = call(home, ondemand, ok({}), transaction_ids=True, ondemand_cache=cache)
+    assert [url for _, url, _ in first.requests][:2] == ["https://x.com/home", ONDEMAND_URL]
+
+    _, second = call(home, ok({}), transaction_ids=True, ondemand_cache=cache)  # another run
+    assert [url for _, url, _ in second.requests] == [
+        "https://x.com/home",
+        "https://x.com/i/api/graphql/Q1/SearchTimeline",
+    ]
+    assert second.requests[1][2]["headers"]["x-client-transaction-id"]
+
+
+def test_unusable_saved_script_and_404_download_it_again(tmp_path):
+    from x_cli.transaction import OndemandCache
+
+    cache = OndemandCache(tmp_path)
+    cache.directory.mkdir(exist_ok=True)
+    cache.path(ONDEMAND_URL).write_text("not the script")
+    home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
+    _, session = call(home, ondemand, ok({}), transaction_ids=True, ondemand_cache=cache)
+    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/home", ONDEMAND_URL]
+    assert cache.path(ONDEMAND_URL).read_text() == ONDEMAND_JS  # replaced
+
+    # a 404 with a good saved copy: the retry downloads home and the script again, not the saved copy
+    data, session = call(
+        home, FakeResponse(404, {}), home, ondemand, ok({"z": 1}), transaction_ids=True, ondemand_cache=cache
+    )
+    assert data == {"z": 1}
+    assert [url for _, url, _ in session.requests][2:4] == ["https://x.com/home", ONDEMAND_URL]

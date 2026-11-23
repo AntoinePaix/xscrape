@@ -251,8 +251,14 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
     assert usernames == {"user1", "user3"}  # user1's tweets, and the author of the retweeted tweet
     result = runner.invoke(app, ["cache", "users"])
     assert result.exit_code == 0 and "user3" in plain_output(result)
+    from x_cli.config import ondemand_dir
+
+    ondemand_dir().mkdir(parents=True)
+    (ondemand_dir() / "ondemand.s.abc123a.js").write_text("script")
+    result = runner.invoke(app, ["cache", "stats"])
+    assert "ondemand.s.abc123a.js" in plain_output(result).replace("\n", "")
     result = runner.invoke(app, ["cache", "clear", "-y"])
-    assert result.exit_code == 0
+    assert result.exit_code == 0 and not list(ondemand_dir().iterdir())
     result = runner.invoke(app, ["cache", "stats"])
     assert "\n0 user(s)" in plain_output(result) or ": 0 user(s)" in plain_output(result)
 
