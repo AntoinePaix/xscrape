@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and captures (session cookies, captured requests)
+.env
+.env.*
+!.env.example
+*.har
+*.curl
+proxies.txt
+
+# Downloads and exported data
+downloads/
+*.part

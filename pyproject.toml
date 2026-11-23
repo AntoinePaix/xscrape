@@ -1,0 +1,64 @@
+[project]
+name = "x-cli"
+version = "0.1.0"
+description = "Scrape tweets and profiles from the x.com (Twitter) web app with your browser session."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Antoine Paix" }]
+requires-python = ">=3.11"
+dependencies = [
+    "aiofiles>=25.1",
+    "browser-cookie3>=0.20",
+    "curl-cffi>=0.17",
+    "pydantic>=2.7",
+    "rich>=13",
+    "typer>=0.12",
+]
+
+[project.scripts]
+x-cli = "x_cli.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/AntoinePaix/x-cli"
+Issues = "https://github.com/AntoinePaix/x-cli/issues"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: hits the live x.com website with your session (run with `-m live`)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "ASYNC",  # flake8-async
+    "RUF",    # ruff-specific rules
+    "TID",    # flake8-tidy-imports
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+force-single-line = true

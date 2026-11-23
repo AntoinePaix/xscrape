@@ -1,0 +1,95 @@
+"""Settings: the x.com session (cookies, bearer token), from ``.env`` files, the environment or a browser.
+
+Lookup order for the ``.env`` file: ``$X_CLI_ENV_FILE``, ``./.env``, ``~/.config/x-cli/.env``.
+Real environment variables always win. Without ``X_CLI_COOKIES``, the cookies are read from a browser.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from dataclasses import field
+from http.cookies import SimpleCookie
+from pathlib import Path
+
+from x_cli.errors import ConfigError
+
+CONFIG_DIR = Path.home() / ".config" / "x-cli"
+BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "librewolf", "safari")
+REQUIRED_COOKIES = ("auth_token", "ct0")  # session, and the CSRF token echoed in x-csrf-token
+
+
+def _parse_dotenv(text: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def dotenv_candidates() -> list[Path]:
+    paths = []
+    if os.environ.get("X_CLI_ENV_FILE"):
+        paths.append(Path(os.environ["X_CLI_ENV_FILE"]))
+    paths += [Path.cwd() / ".env", CONFIG_DIR / ".env"]
+    return paths
+
+
+def load_env() -> dict[str, str]:
+    """The ``X_CLI_*`` values of the ``.env`` files and of the environment (the environment wins)."""
+    env: dict[str, str] = {}
+    for path in reversed(dotenv_candidates()):  # the first candidate has priority
+        if path.is_file():
+            env.update(_parse_dotenv(path.read_text(encoding="utf-8")))
+    env.update({k: v for k, v in os.environ.items() if k.startswith("X_CLI_")})
+    return env
+
+
+def parse_cookies(raw: str) -> dict[str, str]:
+    """Parse a ``name=value; name2=value2`` cookie string."""
+    cookie: SimpleCookie = SimpleCookie()
+    cookie.load(raw)
+    return {name: morsel.value for name, morsel in cookie.items()}
+
+
+def browser_cookies(browser: str) -> dict[str, str]:
+    """Read the x.com cookies of a browser installed on this machine."""
+    import browser_cookie3  # slow to import: only when it is needed
+
+    try:
+        jar = getattr(browser_cookie3, browser)(domain_name="x.com")
+    except Exception as exc:  # browser not installed, profile locked, keyring error...
+        raise ConfigError(f"Could not read cookies from {browser}: {exc}") from exc
+    return {c.name: c.value for c in jar if c.value is not None}
+
+
+@dataclass(frozen=True)
+class Settings:
+    cookies: dict[str, str] = field(default_factory=dict)
+    bearer: str = ""  # empty: read from x.com's own script (see XClient)
+    user_agent: str = ""  # empty: the one of the impersonated browser
+
+    @property
+    def csrf_token(self) -> str:
+        return self.cookies.get("ct0", "")
+
+    @classmethod
+    def load(cls, browser: str = "firefox") -> Settings:
+        env = load_env()
+        if env.get("X_CLI_COOKIES"):
+            cookies, source = parse_cookies(env["X_CLI_COOKIES"]), "X_CLI_COOKIES"
+        else:
+            cookies, source = browser_cookies(browser), browser
+        missing = [name for name in REQUIRED_COOKIES if not cookies.get(name)]
+        if missing:
+            raise ConfigError(
+                f"No x.com session in {source} (missing cookie(s): {', '.join(missing)}). Log in to x.com in "
+                "the browser, or run `x-cli config import-curl FILE` with a request copied from it.",
+            )
+        return cls(cookies=cookies, bearer=env.get("X_CLI_BEARER", ""), user_agent=env.get("X_CLI_USER_AGENT", ""))

@@ -1,0 +1,132 @@
+import asyncio
+import json
+import time
+from typing import Any
+
+import pytest
+from curl_cffi.requests.exceptions import RequestException
+
+from x_cli.client import XClient
+from x_cli.config import Settings
+from x_cli.errors import AuthError
+from x_cli.errors import NotFoundError
+from x_cli.errors import RateLimitError
+from x_cli.errors import XError
+from x_cli.operations import Operation
+
+SETTINGS = Settings(cookies={"auth_token": "a1", "ct0": "c0"}, bearer="B1")
+SEARCH = Operation("SearchTimeline", "Q1", features={"f": True})
+
+
+class FakeResponse:
+    def __init__(self, status: int = 200, body: Any = None, text: str | None = None, headers: dict | None = None):
+        self.status_code = status
+        self.text = text if text is not None else json.dumps(body)
+        self.headers = headers or {}
+
+    def json(self) -> Any:
+        return json.loads(self.text)
+
+
+class FakeSession:
+    """Answers each request with the next answer; an exception is raised instead of returned."""
+
+    def __init__(self, *answers: Any):
+        self.answers = list(answers)
+        self.requests: list[tuple[str, str, dict[str, Any]]] = []
+
+    async def request(self, method: str, url: str, **kwargs: Any) -> FakeResponse:
+        self.requests.append((method, url, kwargs))
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def close(self) -> None:
+        pass
+
+
+def call(*answers: Any, settings: Settings = SETTINGS, operation: Operation = SEARCH, **options: Any):
+    session = FakeSession(*answers)
+    client = XClient(settings, session=session, **options)
+    client.retry_pause = 0
+    return asyncio.run(client.graphql(operation, {"rawQuery": "python"})), session
+
+
+def ok(data: dict) -> FakeResponse:
+    return FakeResponse(200, {"data": data})
+
+
+def test_get_sends_the_session_headers_and_json_params():
+    data, session = call(ok({"x": 1}))
+    assert data == {"x": 1}
+    method, url, kwargs = session.requests[0]
+    assert (method, url) == ("GET", "https://x.com/i/api/graphql/Q1/SearchTimeline")
+    assert kwargs["params"] == {"variables": '{"rawQuery":"python"}', "features": '{"f":true}'}
+    headers = kwargs["headers"]
+    assert headers["authorization"] == "Bearer B1"
+    assert headers["x-csrf-token"] == "c0"
+    assert headers["x-twitter-auth-type"] == "OAuth2Session"
+    assert "proxy" not in kwargs
+
+
+def test_post_sends_a_json_body():
+    _, session = call(ok({}), operation=Operation("CreateTweet", "Q2", method="POST"))
+    method, _, kwargs = session.requests[0]
+    assert method == "POST"
+    assert kwargs["json"] == {"variables": {"rawQuery": "python"}, "features": {}, "queryId": "Q2"}
+
+
+def test_5xx_and_network_errors_are_retried():
+    data, session = call(FakeResponse(503, {}), RequestException("reset"), ok({"y": 2}))
+    assert data == {"y": 2} and len(session.requests) == 3
+
+
+def test_gives_up_after_the_retries():
+    with pytest.raises(XError, match="Network error"):
+        call(*[RequestException("reset")] * 3, retries=2)
+
+
+def test_rate_limit_waits_for_the_window(monkeypatch):
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("x_cli.client.asyncio.sleep", sleep)
+    reset = str(int(time.time()) + 30)
+    data, _ = call(FakeResponse(429, {}, headers={"x-rate-limit-reset": reset}), ok({}))
+    assert data == {} and 29 <= waits[0] <= 32
+
+
+def test_rate_limit_without_waiting():
+    with pytest.raises(RateLimitError):
+        call(FakeResponse(429, {}), wait_on_rate_limit=False)
+
+
+@pytest.mark.parametrize(("status", "error"), [(401, AuthError), (403, AuthError), (404, NotFoundError)])
+def test_error_statuses(status, error):
+    with pytest.raises(error):
+        call(FakeResponse(status, {}))
+
+
+def test_graphql_errors():
+    with pytest.raises(XError, match="Bad query"):
+        call(FakeResponse(200, {"errors": [{"message": "Bad query"}]}))
+    data, _ = call(FakeResponse(200, {"data": {"a": 1}, "errors": [{"message": "one field failed"}]}))
+    assert data == {"a": 1}
+
+
+def test_bearer_is_read_from_the_main_script():
+    script = "https://abs.twimg.com/responsive-web/client-web/main.0123abcd.js"
+    token = "AAAAAAAAAAAAAAAAAAAAA" + "x" * 70
+    home = FakeResponse(200, text=f'<script src="{script}"></script>')
+    main = FakeResponse(200, text=f'a="{token}",b=1')
+    _, session = call(home, main, ok({}), settings=Settings(cookies=SETTINGS.cookies))
+    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/home", script]
+    assert session.requests[2][2]["headers"]["authorization"] == f"Bearer {token}"
+
+
+def test_network_error_switches_proxy():
+    _, session = call(RequestException("refused"), ok({}), proxies=["a:1", "b:2"])
+    assert [kw["proxy"] for _, _, kw in session.requests] == ["http://a:1", "http://b:2"]
