@@ -1,0 +1,110 @@
+{
+ "search_by_raw_query": {
+  "search_timeline": {
+   "timeline": {
+    "instructions": [
+     {
+      "type": "TimelineAddEntries",
+      "entries": [
+       {
+        "entryId": "user-102",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineUser",
+          "itemType": "TimelineUser",
+          "userDisplayType": "User",
+          "user_results": {
+           "result": {
+            "__typename": "User",
+            "id": "VXNlcjox",
+            "rest_id": "102",
+            "is_blue_verified": false,
+            "core": {
+             "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+             "name": "Bob",
+             "screen_name": "user2"
+            },
+            "avatar": {
+             "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+            },
+            "privacy": {
+             "protected": false
+            },
+            "profile_bio": {
+             "description": "Bio of Bob",
+             "entities": {
+              "description": {}
+             }
+            },
+            "relationship_counts": {
+             "followers": 200,
+             "following": 20
+            },
+            "tweet_counts": {
+             "media_tweets": 3,
+             "tweets": 1002
+            },
+            "verification": {
+             "verified": false
+            },
+            "location": {
+             "location": ""
+            },
+            "website": {
+             "url": ""
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "user-103",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineUser",
+          "itemType": "TimelineUser",
+          "userDisplayType": "User",
+          "user_results": {
+           "result": {
+            "__typename": "User",
+            "rest_id": "103",
+            "legacy": {
+             "screen_name": "user3",
+             "name": "Carol",
+             "description": "Old shape",
+             "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+             "followers_count": 7,
+             "friends_count": 8,
+             "statuses_count": 9,
+             "verified": false,
+             "protected": true
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "cursor-bottom-0",
+        "sortIndex": "0",
+        "content": {
+         "__typename": "TimelineTimelineCursor",
+         "entryType": "TimelineTimelineCursor",
+         "cursorType": "Bottom",
+         "value": "PEOPLE-3"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

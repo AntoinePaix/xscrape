@@ -13,6 +13,9 @@ from x_cli import operations
 from x_cli.client import XClient
 from x_cli.config import Settings
 from x_cli.errors import ConfigError
+from x_cli.search import search
+from x_cli.users import get_user
+from x_cli.users import user_tweets
 
 pytestmark = pytest.mark.live
 
@@ -47,3 +50,41 @@ def test_live_imported_operations():
             return {name: await client.graphql(op, op.variables) for name, op in known.items()}
 
     assert all(asyncio.run(go()).values())
+
+
+def test_live_search_pages():
+    async def go():
+        async with XClient(_settings()) as client:
+            return [tweet async for tweet in search(client, "python", limit=25)]
+
+    tweets = asyncio.run(go())
+    assert len({t.id for t in tweets}) == 25  # more than one page
+    assert all(t.author and t.author.username and t.created_at for t in tweets)
+
+
+def test_live_user_and_tweets():
+    async def go():
+        async with XClient(_settings()) as client:
+            user = await get_user(client, "NASA")
+            return user, [tweet async for tweet in user_tweets(client, user, limit=25)]
+
+    user, tweets = asyncio.run(go())
+    assert user.username == "NASA" and user.followers > 1_000_000
+    assert len({t.id for t in tweets}) == 25 and all(t.author.id == user.id for t in tweets)
+
+
+def test_live_tabs_and_download(tmp_path):
+    from x_cli.downloader import Downloader
+    from x_cli.downloader import jobs_from
+
+    async def go():
+        async with XClient(_settings()) as client:
+            user = await get_user(client, "NASA")
+            reposts = [t async for t in user_tweets(client, user, tab="reposts", limit=3)]
+            stats = await Downloader(client).run(jobs_from(user_tweets(client, user, tab="media", limit=1), tmp_path))
+            return reposts, stats
+
+    reposts, stats = asyncio.run(go())
+    assert len(reposts) == 3 and all(t.retweeted for t in reposts)
+    assert stats.downloaded >= 1 and not stats.failed
+    assert sum(p.stat().st_size for p in tmp_path.iterdir()) == stats.bytes

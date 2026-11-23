@@ -1,0 +1,217 @@
+{
+ "search_by_raw_query": {
+  "search_timeline": {
+   "timeline": {
+    "instructions": [
+     {
+      "type": "TimelineAddEntries",
+      "entries": [
+       {
+        "entryId": "tweet-2007",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2007",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "101",
+               "is_blue_verified": true,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Alice",
+                "screen_name": "user1"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Alice",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 100,
+                "following": 10
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1001
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2007",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "In a module",
+             "id_str": "2007",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "101",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             }
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2008",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2008",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "102",
+               "is_blue_verified": false,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Bob",
+                "screen_name": "user2"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Bob",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 200,
+                "following": 20
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1002
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2008",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "Page two",
+             "id_str": "2008",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "102",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             }
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     },
+     {
+      "type": "TimelineReplaceEntry",
+      "entry_id_to_replace": "cursor-top-0",
+      "entry": {
+       "entryId": "cursor-top-0",
+       "sortIndex": "0",
+       "content": {
+        "__typename": "TimelineTimelineCursor",
+        "entryType": "TimelineTimelineCursor",
+        "cursorType": "Top",
+        "value": "TOP-2"
+       }
+      }
+     },
+     {
+      "type": "TimelineReplaceEntry",
+      "entry_id_to_replace": "cursor-bottom-0",
+      "entry": {
+       "entryId": "cursor-bottom-0",
+       "sortIndex": "0",
+       "content": {
+        "__typename": "TimelineTimelineCursor",
+        "entryType": "TimelineTimelineCursor",
+        "cursorType": "Bottom",
+        "value": "PAGE-3"
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

@@ -3,8 +3,14 @@
 import logging
 from importlib.metadata import version
 
+from x_cli.cache import Cache
 from x_cli.client import XClient
 from x_cli.config import Settings
+from x_cli.downloader import Downloader
+from x_cli.downloader import DownloadJob
+from x_cli.downloader import DownloadStats
+from x_cli.downloader import jobs_for
+from x_cli.downloader import jobs_from
 from x_cli.errors import AuthError
 from x_cli.errors import ConfigError
 from x_cli.errors import NotFoundError
@@ -12,10 +18,24 @@ from x_cli.errors import RateLimitError
 from x_cli.errors import XError
 from x_cli.models import Media
 from x_cli.models import Tweet
+from x_cli.models import TwitterList
 from x_cli.models import User
 from x_cli.operations import Operation
+from x_cli.parser import Page
+from x_cli.parser import parse_list
+from x_cli.parser import parse_timeline
+from x_cli.parser import parse_tweet
+from x_cli.parser import parse_user
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
+from x_cli.search import Product
+from x_cli.search import search
+from x_cli.search import search_lists
+from x_cli.search import search_users
+from x_cli.users import Tab
+from x_cli.users import get_user
+from x_cli.users import resolve_user
+from x_cli.users import user_tweets
 
 __version__ = version("x-cli")
 
@@ -24,17 +44,37 @@ logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "AuthError",
+    "Cache",
     "ConfigError",
+    "DownloadJob",
+    "DownloadStats",
+    "Downloader",
     "Media",
     "NotFoundError",
     "Operation",
+    "Page",
+    "Product",
     "ProxyPool",
     "RateLimitError",
     "Rotation",
     "Settings",
+    "Tab",
     "Tweet",
+    "TwitterList",
     "User",
     "XClient",
     "XError",
     "__version__",
+    "get_user",
+    "jobs_for",
+    "jobs_from",
+    "parse_list",
+    "parse_timeline",
+    "parse_tweet",
+    "parse_user",
+    "resolve_user",
+    "search",
+    "search_lists",
+    "search_users",
+    "user_tweets",
 ]

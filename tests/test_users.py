@@ -1,0 +1,130 @@
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from x_cli.errors import NotFoundError
+from x_cli.models import User
+from x_cli.users import clean_username
+from x_cli.users import get_user
+from x_cli.users import user_tweets
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def fixture(name: str) -> dict:
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+class FakeClient:
+    """Answers each GraphQL call with the next answer, and records the calls."""
+
+    def __init__(self, *answers: dict):
+        self.answers = list(answers)
+        self.calls: list[tuple[str, dict, str]] = []
+
+    async def graphql(self, operation, variables, *, referer):
+        self.calls.append((operation.name, dict(variables), referer))
+        return self.answers.pop(0)
+
+
+@pytest.mark.parametrize("value", ["user1", "@user1", "https://x.com/user1", "https://x.com/user1/", " @user1 "])
+def test_clean_username(value):
+    assert clean_username(value) == "user1"
+
+
+def test_get_user_reads_the_whole_profile():
+    client = FakeClient(fixture("user_by_screen_name"))
+    user = asyncio.run(get_user(client, "@user1"))
+    assert client.calls == [
+        ("UserByScreenName", {"screen_name": "user1", "withGrokTranslatedBio": False}, "https://x.com/user1"),
+    ]
+    assert (user.id, user.username, user.name, user.followers, user.location) == (
+        "101",
+        "user1",
+        "Alice",
+        100,
+        "Somewhere",
+    )
+    assert user.website == "https://example.com/"  # the expanded address, not the t.co link
+    assert user.avatar == "https://pbs.twimg.com/profile_images/1/abc.jpg"  # full size, not _normal
+    assert user.banner == "https://pbs.twimg.com/profile_banners/101/1700000000"
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        ({"user": {}}, "does not exist"),
+        ({}, "does not exist"),
+        ({"user": {"result": {"__typename": "UserUnavailable", "rest_id": "9", "reason": "Suspended"}}}, "Suspended"),
+    ],
+)
+def test_get_user_not_found(answer, message):
+    with pytest.raises(NotFoundError, match=message):
+        asyncio.run(get_user(FakeClient(answer), "ghost"))
+
+
+def collect(client: FakeClient, user, **options) -> list[str]:
+    async def go():
+        return [t.id async for t in user_tweets(client, user, **options)]
+
+    return asyncio.run(go())
+
+
+def test_user_tweets_pages_once_per_tweet():
+    pages = [fixture(f"user_tweets_page{n}") for n in (1, 2, 3)]
+    client = FakeClient(fixture("user_by_screen_name"), *pages)
+    # pinned first and only once, no "who to follow" account, both tweets of the thread
+    assert collect(client, "user1") == ["3000", "3001", "3002", "3003", "3004", "3005"]
+    names = [name for name, _, _ in client.calls]
+    assert names == ["UserByScreenName", *["UserOriginalsTimeline"] * 3]
+    _, variables, referer = client.calls[1]
+    assert variables["userId"] == "101" and variables["count"] == 20 and not variables["includePromotedContent"]
+    assert "cursor" not in variables and referer == "https://x.com/user1"
+    assert [vars.get("cursor") for _, vars, _ in client.calls[2:]] == ["UT-2", "UT-3"]
+
+
+def test_user_tweets_of_a_known_user_and_limit():
+    client = FakeClient(fixture("user_tweets_page1"))
+    assert collect(client, User(id="101", username="user1"), limit=2) == ["3000", "3001"]
+    assert len(client.calls) == 1  # no profile lookup with a User, no second page with the limit reached
+
+
+@pytest.mark.parametrize(
+    ("tab", "operation", "referer"),
+    [
+        ("replies", "UserRepliesTimeline", "https://x.com/user1/with_replies"),
+        ("reposts", "UserRepostsTimeline", "https://x.com/user1/reposts"),
+        ("media", "UserVideoTimeline", "https://x.com/user1/media"),
+    ],
+)
+def test_tabs(tab, operation, referer):
+    client = FakeClient(fixture("user_tweets_page3"))
+    assert collect(client, User(id="101", username="user1"), tab=tab) == ["3000"]
+    name, variables, sent_referer = client.calls[0]
+    assert (name, variables["userId"], sent_referer) == (operation, "101", referer)
+
+
+def test_only_the_account_tweets_and_filtered_pages_do_not_end_the_timeline():
+    # page 1 seen as another account's: nothing of it is kept, but the next page is still fetched
+    pages = [fixture(f"user_tweets_page{n}") for n in (1, 2, 3)]
+    client = FakeClient(*pages)
+    assert collect(client, User(id="999", username="someone")) == []
+    assert len(client.calls) == 3  # stops on page 3: the pinned tweet alone, no new entry
+
+
+def test_username_resolved_from_the_cache(tmp_path):
+    from x_cli.cache import Cache
+
+    async def go():
+        async with Cache(tmp_path / "cache.db") as cache:
+            first = FakeClient(fixture("user_by_screen_name"), fixture("user_tweets_page3"))
+            ids = [t.id async for t in user_tweets(first, "user1", cache=cache)]
+            second = FakeClient(fixture("user_tweets_page3"))  # no profile answer: it must not be asked
+            ids += [t.id async for t in user_tweets(second, "@USER1", cache=cache)]
+            return ids, [c[0] for c in first.calls], [c[0] for c in second.calls]
+
+    ids, first, second = asyncio.run(go())
+    assert ids == ["3000", "3000"]
+    assert first == ["UserByScreenName", "UserOriginalsTimeline"] and second == ["UserOriginalsTimeline"]

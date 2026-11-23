@@ -1,10 +1,13 @@
-"""Command-line interface: ``x-cli raw|config ...``."""
+"""Command-line interface: ``x-cli search|user|tweets|download|cache|raw|config ...``."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
+from collections.abc import Awaitable
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -12,14 +15,23 @@ from typing import Annotated
 from typing import Any
 
 import typer
+from pydantic import BaseModel
 from rich.console import Console
 from rich.logging import RichHandler
+from rich.progress import BarColumn
+from rich.progress import DownloadColumn
+from rich.progress import Progress
+from rich.progress import SpinnerColumn
+from rich.progress import TextColumn
+from rich.progress import TransferSpeedColumn
 from rich.table import Table
 
 from x_cli import __version__
 from x_cli import operations
+from x_cli.cache import Cache
 from x_cli.client import XClient
 from x_cli.config import Settings
+from x_cli.config import cache_path
 from x_cli.config import dotenv_candidates
 from x_cli.config import load_env
 from x_cli.config import parse_cookies
@@ -27,11 +39,23 @@ from x_cli.curl_import import credentials
 from x_cli.curl_import import operation as curl_operation
 from x_cli.curl_import import parse_curl
 from x_cli.curl_import import update_env_file
+from x_cli.downloader import Downloader
+from x_cli.downloader import jobs_from
 from x_cli.errors import XError
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
 from x_cli.proxies import load_proxy_file
 from x_cli.proxies import mask_proxy
+from x_cli.search import Product
+from x_cli.search import search
+from x_cli.search import search_lists
+from x_cli.search import search_users
+from x_cli.timelines import T
+from x_cli.users import Tab
+from x_cli.users import clean_username
+from x_cli.users import get_user
+from x_cli.users import resolve_user
+from x_cli.users import user_tweets
 
 log = logging.getLogger("x_cli")
 console = Console(stderr=True)
@@ -43,6 +67,8 @@ app = typer.Typer(
 )
 config_app = typer.Typer(help="Credentials and GraphQL operations, from requests copied out of the browser.")
 app.add_typer(config_app, name="config")
+cache_app = typer.Typer(help="The local cache of the users seen while scraping.", no_args_is_help=True)
+app.add_typer(cache_app, name="cache")
 
 
 class Browser(StrEnum):
@@ -154,22 +180,26 @@ def _setup_logging(verbose: int, quiet: bool) -> None:
     log.setLevel(level)
 
 
-def _run(net: Network, work) -> None:
-    """Build the client, run ``work(client)``, and turn known errors into clean messages and exit codes."""
+def _run(net: Network, work: Callable[[XClient, Cache], Awaitable[None]]) -> None:
+    """Build the client and open the cache, run ``work(client, cache)``, and turn known errors into clean messages
+    and exit codes."""
     _setup_logging(net.verbose, net.quiet)
     pool = net.proxy_pool()
 
     async def main() -> None:
         settings = Settings.load(net.browser)
-        async with XClient(
-            settings,
-            impersonate=net.impersonate,
-            timeout=net.timeout,
-            retries=net.retries,
-            proxies=pool,
-            wait_on_rate_limit=net.wait,
-        ) as client:
-            await work(client)
+        async with (
+            XClient(
+                settings,
+                impersonate=net.impersonate,
+                timeout=net.timeout,
+                retries=net.retries,
+                proxies=pool,
+                wait_on_rate_limit=net.wait,
+            ) as client,
+            Cache(cache_path()) as cache,
+        ):
+            await work(client, cache)
 
     try:
         asyncio.run(main())
@@ -216,7 +246,7 @@ def raw(
     except XError as exc:
         raise typer.BadParameter(str(exc), param_hint="NAME") from exc
 
-    async def work(client: XClient) -> None:
+    async def work(client: XClient, cache: Cache) -> None:
         data = await client.graphql(op, values)
         text = json.dumps(data, indent=2, ensure_ascii=False)
         if output:
@@ -226,6 +256,206 @@ def raw(
             typer.echo(text)
 
     _run(net, work)
+
+
+@app.command("search")
+def search_command(
+    query: Annotated[str, typer.Argument(help="Search query, with x.com's syntax: from:, since:, lang:, -filter:...")],
+    product: Annotated[
+        Product,
+        typer.Option(
+            "--product",
+            "-p",
+            case_sensitive=False,
+            help="Tab of the search page: tweets (top, latest, media), accounts (people) or lists (lists).",
+        ),
+    ] = Product.latest,
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of results.")] = 100,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the results to this file (JSON Lines) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Search tweets, people or lists and print them as JSON Lines (one result per line)."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        if product == Product.people:
+            results, kind = search_users(client, query, limit=limit), "account"
+        elif product == Product.lists:
+            results, kind = search_lists(client, query, limit=limit), "list"
+        else:
+            results, kind = search(client, query, product=product, limit=limit), "tweet"
+        await _write_lines(_observed(cache, results), output, kind)
+
+    _run(net, work)
+
+
+@app.command("user")
+def user_command(
+    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the profile to this file (JSON) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Show the profile of an account as JSON (always fetched from x.com, and saved in the cache)."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        user = await get_user(client, username)
+        await cache.observe(user)
+        text = user.model_dump_json(indent=2, exclude_none=True)
+        if output:
+            output.write_text(text + "\n", encoding="utf-8")
+            log.info("@%s -> %s", clean_username(username), output)
+        else:
+            typer.echo(text)
+
+    _run(net, work)
+
+
+TabOpt = Annotated[
+    Tab,
+    typer.Option(
+        "--tab",
+        "-t",
+        case_sensitive=False,
+        help="Tab of the profile: posts (own tweets and threads), replies, reposts or media.",
+    ),
+]
+
+
+@app.command("tweets")
+def tweets_command(
+    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    tab: TabOpt = Tab.posts,
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of tweets.")] = 100,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the tweets of an account from one tab of its profile, newest first, as JSON Lines.
+
+    The user id is taken from the cache when the account was seen before (no profile request).
+    """
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        tweets = user_tweets(client, username, tab=tab, limit=limit, cache=cache)
+        await _write_lines(_observed(cache, tweets), output, "tweet")
+
+    _run(net, work)
+
+
+@app.command("download")
+def download_command(
+    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    tab: TabOpt = Tab.media,
+    limit: Annotated[
+        int | None,
+        typer.Option("--limit", "-n", min=1, help="Maximum number of tweets to take files from (default: all)."),
+    ] = None,
+    directory: Annotated[
+        Path,
+        typer.Option("--dir", "-d", help="Download root folder: files go to DIR/USERNAME/."),
+    ] = Path("downloads"),
+    concurrency: Annotated[
+        int,
+        typer.Option("--concurrency", "-c", min=1, max=32, help="Parallel downloads."),
+    ] = 4,
+    overwrite: Annotated[bool, typer.Option("--overwrite", help="Download again the files that exist.")] = False,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Download the photos, videos and GIFs of an account into DIR/USERNAME/ (the media tab by default)."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        user = await resolve_user(client, username, cache)
+        target = directory / user.username
+        tweets = _observed(cache, user_tweets(client, user, tab=tab, limit=limit))
+        progress = Progress(
+            SpinnerColumn(),
+            TextColumn("{task.description}"),
+            BarColumn(),
+            DownloadColumn(),
+            TransferSpeedColumn(),
+            console=console,
+            transient=True,
+            disable=quiet,
+        )
+        downloader = Downloader(client, concurrency=concurrency, overwrite=overwrite, progress=progress)
+        with progress:
+            stats = await downloader.run(jobs_from(tweets, target))
+        console.print(
+            f"[bold]{stats.downloaded}[/] downloaded ({stats.bytes / 1e6:.1f} MB), {stats.skipped} skipped, "
+            f"{len(stats.failed)} failed -> {target}",
+        )
+        if stats.failed:
+            raise typer.Exit(1)
+
+    _run(net, work)
+
+
+async def _observed(cache: Cache, items: AsyncIterator[T]) -> AsyncIterator[T]:
+    """Pass the items through, remembering their users in the cache."""
+    async for item in items:
+        await cache.observe(item)
+        yield item
+
+
+async def _write_lines(results: AsyncIterator[BaseModel], output: Path | None, kind: str) -> None:
+    """Print each result as one JSON line, or write them to ``output``, as they come."""
+    count = 0
+    out = output.open("w", encoding="utf-8") if output else None
+    try:
+        async for result in results:
+            line = result.model_dump_json(exclude_none=True)
+            if out:
+                out.write(line + "\n")
+            else:
+                typer.echo(line)
+            count += 1
+    finally:
+        if out:
+            out.close()
+    log.info("%d %s(s)%s", count, kind, f" -> {output}" if output else "")
 
 
 @config_app.command("import-curl")
@@ -272,6 +502,66 @@ def config_show() -> None:
     for op in operations.all_operations().values():
         table.add_row(op.name, op.method, op.query_id, str(len(op.features)))
     console.print(table)
+
+
+def _run_cache(work: Callable[[Cache], Awaitable[None]]) -> None:
+    async def main() -> None:
+        async with Cache(cache_path()) as cache:
+            await work(cache)
+
+    asyncio.run(main())
+
+
+@cache_app.command("users")
+def cache_users(
+    search_text: Annotated[
+        str | None,
+        typer.Option("--search", "-s", help="Only the users whose username or name contains this."),
+    ] = None,
+    limit: Annotated[int | None, typer.Option("--limit", "-n", min=1, help="Maximum number of users.")] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the users to this file (JSON Lines) instead of a table."),
+    ] = None,
+) -> None:
+    """List the cached users (every account seen while scraping), most recently seen first."""
+
+    async def work(cache: Cache) -> None:
+        rows = await cache.rows(search_text, limit)
+        if output:
+            with output.open("w", encoding="utf-8") as out:
+                for row in rows:
+                    out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            console.print(f"{len(rows)} user(s) -> {output}")
+            return
+        table = Table(title=f"Cached users ({len(rows)})")
+        for column in ("Username", "Name", "Id", "Followers", "Last seen"):
+            table.add_column(column, overflow="fold")
+        for row in rows:
+            followers = f"{row['followers']:,}" if row["followers"] is not None else ""
+            table.add_row(row["username"] or "", row["name"] or "", row["user_id"], followers, row["last_seen"])
+        Console().print(table)
+
+    _run_cache(work)
+
+
+@cache_app.command("stats")
+def cache_stats() -> None:
+    """Show where the cache is and how many users it holds."""
+
+    async def work(cache: Cache) -> None:
+        console.print(f"[bold]{cache.path}[/]: {await cache.count()} user(s)")
+
+    _run_cache(work)
+
+
+@cache_app.command("clear")
+def cache_clear(yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask.")] = False) -> None:
+    """Delete every cached user."""
+    if not yes:
+        typer.confirm("Delete all cached users?", abort=True)
+    _run_cache(lambda cache: cache.clear())
+    console.print("[green]Cache cleared.[/]")
 
 
 def _version(value: bool) -> None:

@@ -9,12 +9,12 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from dataclasses import field
-from http.cookies import SimpleCookie
 from pathlib import Path
 
 from x_cli.errors import ConfigError
 
 CONFIG_DIR = Path.home() / ".config" / "x-cli"
+CACHE_DIR = Path.home() / ".cache" / "x-cli"  # the SQLite cache of users; $X_CLI_CACHE_DIR overrides it
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "librewolf", "safari")
 REQUIRED_COOKIES = ("auth_token", "ct0")  # session, and the CSRF token echoed in x-csrf-token
 
@@ -52,10 +52,17 @@ def load_env() -> dict[str, str]:
 
 
 def parse_cookies(raw: str) -> dict[str, str]:
-    """Parse a ``name=value; name2=value2`` cookie string."""
-    cookie: SimpleCookie = SimpleCookie()
-    cookie.load(raw)
-    return {name: morsel.value for name, morsel in cookie.items()}
+    """Parse a ``name=value; name2=value2`` cookie string.
+
+    Split by hand: ``http.cookies.SimpleCookie`` silently stops at the first value it does not accept (x.com sets
+    ``g_state={"i_l":1,...}``), which loses every cookie after it, ``auth_token`` and ``ct0`` included.
+    """
+    cookies: dict[str, str] = {}
+    for part in raw.split(";"):
+        name, sep, value = part.strip().partition("=")
+        if sep and name:
+            cookies[name] = value.strip()
+    return cookies
 
 
 def browser_cookies(browser: str) -> dict[str, str]:
@@ -93,3 +100,9 @@ class Settings:
                 "the browser, or run `x-cli config import-curl FILE` with a request copied from it.",
             )
         return cls(cookies=cookies, bearer=env.get("X_CLI_BEARER", ""), user_agent=env.get("X_CLI_USER_AGENT", ""))
+
+
+def cache_path() -> Path:
+    """The SQLite cache file: ``$X_CLI_CACHE_DIR/cache.db`` (environment or ``.env``), else ``~/.cache/x-cli``."""
+    directory = load_env().get("X_CLI_CACHE_DIR")
+    return (Path(directory).expanduser() if directory else CACHE_DIR) / "cache.db"

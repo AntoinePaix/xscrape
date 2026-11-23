@@ -1,6 +1,6 @@
-"""What x-cli returns: tweets, users and media, independent of the shape of x.com's raw JSON.
+"""What x-cli returns: tweets, users, lists and media, independent of the shape of x.com's raw JSON.
 
-The parser that builds them from the GraphQL answers comes with the first operation (see the README).
+``x_cli.parser`` builds them from the GraphQL answers.
 """
 
 from __future__ import annotations
@@ -31,6 +31,10 @@ class User(BaseModel):
     tweets: int | None = None
     verified: bool = False
     protected: bool = False
+    location: str = ""
+    website: str | None = None  # the address shown on the profile, not its t.co link
+    avatar: str | None = None  # full size
+    banner: str | None = None
 
     @property
     def url(self) -> str:
@@ -61,3 +65,20 @@ class Tweet(BaseModel):
     def url(self) -> str:
         username = self.author.username if self.author else "i"
         return f"https://x.com/{username}/status/{self.id}"
+
+
+class TwitterList(BaseModel):
+    """A list of accounts (x.com still calls them TwitterList)."""
+
+    id: str
+    name: str
+    description: str = ""
+    created_at: datetime | None = None
+    members: int | None = None
+    subscribers: int | None = None
+    private: bool = False
+    owner: User | None = None
+
+    @property
+    def url(self) -> str:
+        return f"https://x.com/i/lists/{self.id}"

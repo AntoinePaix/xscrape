@@ -6,6 +6,9 @@ from typing import Any
 import pytest
 from curl_cffi.requests.exceptions import RequestException
 
+from test_transaction import HOME
+from test_transaction import ONDEMAND_JS
+from test_transaction import ONDEMAND_URL
 from x_cli.client import XClient
 from x_cli.config import Settings
 from x_cli.errors import AuthError
@@ -48,6 +51,7 @@ class FakeSession:
 
 def call(*answers: Any, settings: Settings = SETTINGS, operation: Operation = SEARCH, **options: Any):
     session = FakeSession(*answers)
+    options.setdefault("transaction_ids", False)  # tested on their own below
     client = XClient(settings, session=session, **options)
     client.retry_pause = 0
     return asyncio.run(client.graphql(operation, {"rawQuery": "python"})), session
@@ -130,3 +134,40 @@ def test_bearer_is_read_from_the_main_script():
 def test_network_error_switches_proxy():
     _, session = call(RequestException("refused"), ok({}), proxies=["a:1", "b:2"])
     assert [kw["proxy"] for _, _, kw in session.requests] == ["http://a:1", "http://b:2"]
+
+
+def test_transaction_id_header():
+    _, session = call(
+        FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS), ok({}), ok({}), transaction_ids=True
+    )
+    assert [url for _, url, _ in session.requests[:2]] == ["https://x.com/home", ONDEMAND_URL]
+    assert len(session.requests[2][2]["headers"]["x-client-transaction-id"]) > 80
+
+
+def test_home_page_is_fetched_once_for_the_bearer_and_the_transaction_id():
+    script = "https://abs.twimg.com/responsive-web/client-web/main.0123abcd.js"
+    token = "AAAAAAAAAAAAAAAAAAAAA" + "x" * 70
+    home = FakeResponse(200, text=HOME.replace("</body>", f'<script src="{script}"></script></body>'))
+    main = FakeResponse(200, text=f'a="{token}"')
+    _, session = call(
+        home,
+        main,
+        FakeResponse(200, text=ONDEMAND_JS),
+        ok({}),
+        settings=Settings(cookies=SETTINGS.cookies),
+        transaction_ids=True,
+    )
+    assert [url for _, url, _ in session.requests] == [
+        "https://x.com/home",
+        script,
+        ONDEMAND_URL,
+        "https://x.com/i/api/graphql/Q1/SearchTimeline",
+    ]
+
+
+def test_404_reloads_the_transaction_key_once():
+    home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
+    data, session = call(home, ondemand, FakeResponse(404, {}), home, ondemand, ok({"z": 1}), transaction_ids=True)
+    assert data == {"z": 1} and len(session.requests) == 6
+    with pytest.raises(NotFoundError, match="x-client-transaction-id"):
+        call(home, ondemand, FakeResponse(404, {}), home, ondemand, FakeResponse(404, {}), transaction_ids=True)

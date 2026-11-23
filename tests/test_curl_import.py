@@ -4,6 +4,7 @@ from urllib.parse import quote
 import pytest
 
 from x_cli.config import Settings
+from x_cli.config import parse_cookies
 from x_cli.curl_import import credentials
 from x_cli.curl_import import operation
 from x_cli.curl_import import parse_curl
@@ -70,3 +71,15 @@ def test_env_file_round_trip(tmp_path, monkeypatch):
     settings = Settings.load()
     assert settings.cookies["auth_token"] == "a1" and settings.csrf_token == "c0"
     assert (settings.bearer, settings.user_agent) == ("BEARER123", "UA 1")
+
+
+def test_cookies_after_a_json_cookie_are_kept():
+    """x.com sets g_state={"i_l":1,...}: SimpleCookie stopped there and lost auth_token and ct0."""
+    raw = 'guest_id=v1%3A1; g_state={"i_l":1,"i_ll":17}; auth_token=a1; ct0=c0; lang=en'
+    assert parse_cookies(raw) == {
+        "guest_id": "v1%3A1",
+        "g_state": '{"i_l":1,"i_ll":17}',
+        "auth_token": "a1",
+        "ct0": "c0",
+        "lang": "en",
+    }

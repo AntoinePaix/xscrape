@@ -1,0 +1,1118 @@
+{
+ "search_by_raw_query": {
+  "search_timeline": {
+   "timeline": {
+    "instructions": [
+     {
+      "type": "TimelineAddEntries",
+      "entries": [
+       {
+        "entryId": "tweet-2001",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2001",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "101",
+               "is_blue_verified": true,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Alice",
+                "screen_name": "user1"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Alice",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 100,
+                "following": 10
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1001
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2001",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "Learning #python with @user2 https://t.co/x https://t.co/p",
+             "id_str": "2001",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "101",
+             "entities": {
+              "hashtags": [
+               {
+                "indices": [
+                 9,
+                 16
+                ],
+                "text": "python"
+               }
+              ],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [
+               {
+                "display_url": "example.com/a",
+                "expanded_url": "https://example.com/a",
+                "indices": [
+                 29,
+                 52
+                ],
+                "url": "https://t.co/x"
+               }
+              ],
+              "user_mentions": [
+               {
+                "id_str": "102",
+                "indices": [
+                 22,
+                 28
+                ],
+                "name": "Bob",
+                "screen_name": "user2"
+               }
+              ],
+              "media": [
+               {
+                "type": "photo",
+                "id_str": "501",
+                "media_key": "3_501",
+                "media_url_https": "https://pbs.twimg.com/media/PHOTO.jpg",
+                "original_info": {
+                 "height": 800,
+                 "width": 1200,
+                 "focus_rects": []
+                },
+                "expanded_url": "https://x.com/user1/status/2001/photo/1",
+                "url": "https://t.co/p",
+                "display_url": "pic.x.com/p",
+                "indices": [
+                 20,
+                 43
+                ]
+               }
+              ]
+             },
+             "extended_entities": {
+              "media": [
+               {
+                "type": "photo",
+                "id_str": "501",
+                "media_key": "3_501",
+                "media_url_https": "https://pbs.twimg.com/media/PHOTO.jpg",
+                "original_info": {
+                 "height": 800,
+                 "width": 1200,
+                 "focus_rects": []
+                },
+                "expanded_url": "https://x.com/user1/status/2001/photo/1",
+                "url": "https://t.co/p",
+                "display_url": "pic.x.com/p",
+                "indices": [
+                 20,
+                 43
+                ]
+               }
+              ]
+             }
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2002",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2002",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "102",
+               "is_blue_verified": false,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Bob",
+                "screen_name": "user2"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Bob",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 200,
+                "following": 20
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1002
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2002",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "@user1 A reply with a video",
+             "id_str": "2002",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "102",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": [],
+              "media": [
+               {
+                "type": "video",
+                "id_str": "502",
+                "media_key": "13_502",
+                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/502/img/V.jpg",
+                "original_info": {
+                 "height": 1920,
+                 "width": 1080
+                },
+                "expanded_url": "https://x.com/user2/status/2002/video/1",
+                "video_info": {
+                 "aspect_ratio": [
+                  9,
+                  16
+                 ],
+                 "duration_millis": 10401,
+                 "variants": [
+                  {
+                   "content_type": "application/x-mpegURL",
+                   "url": "https://video.twimg.com/amplify_video/502/pl/V.m3u8"
+                  },
+                  {
+                   "bitrate": 632000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/320x568/low.mp4"
+                  },
+                  {
+                   "bitrate": 2176000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/720x1280/high.mp4"
+                  },
+                  {
+                   "bitrate": 950000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/480x852/mid.mp4"
+                  }
+                 ]
+                }
+               }
+              ]
+             },
+             "extended_entities": {
+              "media": [
+               {
+                "type": "video",
+                "id_str": "502",
+                "media_key": "13_502",
+                "media_url_https": "https://pbs.twimg.com/amplify_video_thumb/502/img/V.jpg",
+                "original_info": {
+                 "height": 1920,
+                 "width": 1080
+                },
+                "expanded_url": "https://x.com/user2/status/2002/video/1",
+                "video_info": {
+                 "aspect_ratio": [
+                  9,
+                  16
+                 ],
+                 "duration_millis": 10401,
+                 "variants": [
+                  {
+                   "content_type": "application/x-mpegURL",
+                   "url": "https://video.twimg.com/amplify_video/502/pl/V.m3u8"
+                  },
+                  {
+                   "bitrate": 632000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/320x568/low.mp4"
+                  },
+                  {
+                   "bitrate": 2176000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/720x1280/high.mp4"
+                  },
+                  {
+                   "bitrate": 950000,
+                   "content_type": "video/mp4",
+                   "url": "https://video.twimg.com/amplify_video/502/vid/480x852/mid.mp4"
+                  }
+                 ]
+                }
+               }
+              ]
+             },
+             "in_reply_to_status_id_str": "2001",
+             "in_reply_to_screen_name": "user1",
+             "in_reply_to_user_id_str": "101"
+            },
+            "views": {
+             "state": "Enabled"
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2003",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2003",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "101",
+               "is_blue_verified": true,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Alice",
+                "screen_name": "user1"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Alice",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 100,
+                "following": 10
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1001
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2003",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A lo… https://t.co/more",
+             "id_str": "2003",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "101",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             }
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            },
+            "note_tweet": {
+             "is_expandable": true,
+             "note_tweet_results": {
+              "result": {
+               "id": "Tm90ZTox",
+               "text": "A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. A long tweet. #longform",
+               "entity_set": {
+                "hashtags": [
+                 {
+                  "indices": [
+                   420,
+                   429
+                  ],
+                  "text": "longform"
+                 }
+                ],
+                "symbols": [],
+                "urls": [],
+                "user_mentions": []
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2004",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2004",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "102",
+               "is_blue_verified": false,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Bob",
+                "screen_name": "user2"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Bob",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 200,
+                "following": 20
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1002
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2004",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "Quoting this",
+             "id_str": "2004",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "102",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             },
+             "is_quote_status": true,
+             "quoted_status_id_str": "1999"
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            },
+            "quoted_status_result": {
+             "result": {
+              "__typename": "Tweet",
+              "rest_id": "1999",
+              "core": {
+               "user_results": {
+                "result": {
+                 "__typename": "User",
+                 "rest_id": "103",
+                 "legacy": {
+                  "screen_name": "user3",
+                  "name": "Carol",
+                  "description": "Old shape",
+                  "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                  "followers_count": 7,
+                  "friends_count": 8,
+                  "statuses_count": 9,
+                  "verified": false,
+                  "protected": true
+                 }
+                }
+               }
+              },
+              "legacy": {
+               "bookmark_count": 1,
+               "conversation_id_str": "1999",
+               "created_at": "Sat Dec 31 01:03:00 +0000 2016",
+               "favorite_count": 5,
+               "full_text": "The quoted tweet",
+               "id_str": "1999",
+               "lang": "en",
+               "quote_count": 2,
+               "reply_count": 3,
+               "retweet_count": 4,
+               "user_id_str": "103",
+               "entities": {
+                "hashtags": [],
+                "symbols": [],
+                "timestamps": [],
+                "urls": [],
+                "user_mentions": []
+               }
+              },
+              "views": {
+               "count": "42",
+               "state": "EnabledWithCount"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2005",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2005",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "101",
+               "is_blue_verified": true,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Alice",
+                "screen_name": "user1"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Alice",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 100,
+                "following": 10
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1001
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2005",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 0,
+             "full_text": "RT @user3: Original tweet with a GIF",
+             "id_str": "2005",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 10,
+             "user_id_str": "101",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             },
+             "retweeted_status_result": {
+              "result": {
+               "__typename": "Tweet",
+               "rest_id": "1998",
+               "core": {
+                "user_results": {
+                 "result": {
+                  "__typename": "User",
+                  "rest_id": "103",
+                  "legacy": {
+                   "screen_name": "user3",
+                   "name": "Carol",
+                   "description": "Old shape",
+                   "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                   "followers_count": 7,
+                   "friends_count": 8,
+                   "statuses_count": 9,
+                   "verified": false,
+                   "protected": true
+                  }
+                 }
+                }
+               },
+               "legacy": {
+                "bookmark_count": 1,
+                "conversation_id_str": "1998",
+                "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+                "favorite_count": 5,
+                "full_text": "Original tweet with a GIF",
+                "id_str": "1998",
+                "lang": "en",
+                "quote_count": 2,
+                "reply_count": 3,
+                "retweet_count": 4,
+                "user_id_str": "103",
+                "entities": {
+                 "hashtags": [],
+                 "symbols": [],
+                 "timestamps": [],
+                 "urls": [],
+                 "user_mentions": [],
+                 "media": [
+                  {
+                   "type": "animated_gif",
+                   "id_str": "503",
+                   "media_key": "16_503",
+                   "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/G.jpg",
+                   "original_info": {
+                    "height": 344,
+                    "width": 374
+                   },
+                   "expanded_url": "https://x.com/user1/status/2005/photo/1",
+                   "video_info": {
+                    "aspect_ratio": [
+                     187,
+                     172
+                    ],
+                    "variants": [
+                     {
+                      "bitrate": 0,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/tweet_video/G.mp4"
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                },
+                "extended_entities": {
+                 "media": [
+                  {
+                   "type": "animated_gif",
+                   "id_str": "503",
+                   "media_key": "16_503",
+                   "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/G.jpg",
+                   "original_info": {
+                    "height": 344,
+                    "width": 374
+                   },
+                   "expanded_url": "https://x.com/user1/status/2005/photo/1",
+                   "video_info": {
+                    "aspect_ratio": [
+                     187,
+                     172
+                    ],
+                    "variants": [
+                     {
+                      "bitrate": 0,
+                      "content_type": "video/mp4",
+                      "url": "https://video.twimg.com/tweet_video/G.mp4"
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                }
+               },
+               "views": {
+                "count": "42",
+                "state": "EnabledWithCount"
+               }
+              }
+             }
+            },
+            "views": {
+             "state": "Enabled"
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2006",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "TweetWithVisibilityResults",
+            "tweet": {
+             "__typename": "Tweet",
+             "rest_id": "2006",
+             "core": {
+              "user_results": {
+               "result": {
+                "__typename": "User",
+                "id": "VXNlcjox",
+                "rest_id": "102",
+                "is_blue_verified": false,
+                "core": {
+                 "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                 "name": "Bob",
+                 "screen_name": "user2"
+                },
+                "avatar": {
+                 "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+                },
+                "privacy": {
+                 "protected": false
+                },
+                "profile_bio": {
+                 "description": "Bio of Bob",
+                 "entities": {
+                  "description": {}
+                 }
+                },
+                "relationship_counts": {
+                 "followers": 200,
+                 "following": 20
+                },
+                "tweet_counts": {
+                 "media_tweets": 3,
+                 "tweets": 1002
+                },
+                "verification": {
+                 "verified": false
+                },
+                "location": {
+                 "location": ""
+                },
+                "website": {
+                 "url": ""
+                }
+               }
+              }
+             },
+             "legacy": {
+              "bookmark_count": 1,
+              "conversation_id_str": "2006",
+              "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+              "favorite_count": 5,
+              "full_text": "Limited visibility tweet",
+              "id_str": "2006",
+              "lang": "en",
+              "quote_count": 2,
+              "reply_count": 3,
+              "retweet_count": 4,
+              "user_id_str": "102",
+              "entities": {
+               "hashtags": [],
+               "symbols": [],
+               "timestamps": [],
+               "urls": [],
+               "user_mentions": []
+              }
+             },
+             "views": {
+              "count": "42",
+              "state": "EnabledWithCount"
+             }
+            },
+            "limitedActionResults": {
+             "limited_actions": []
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "tweet-2000",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "TweetTombstone",
+            "tombstone": {
+             "__typename": "TextTombstone",
+             "text": {
+              "text": "This Post was deleted."
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "entryId": "promoted-tweet-2999",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelineTweet",
+          "itemType": "TimelineTweet",
+          "tweetDisplayType": "Tweet",
+          "tweet_results": {
+           "result": {
+            "__typename": "Tweet",
+            "rest_id": "2999",
+            "core": {
+             "user_results": {
+              "result": {
+               "__typename": "User",
+               "id": "VXNlcjox",
+               "rest_id": "102",
+               "is_blue_verified": false,
+               "core": {
+                "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                "name": "Bob",
+                "screen_name": "user2"
+               },
+               "avatar": {
+                "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+               },
+               "privacy": {
+                "protected": false
+               },
+               "profile_bio": {
+                "description": "Bio of Bob",
+                "entities": {
+                 "description": {}
+                }
+               },
+               "relationship_counts": {
+                "followers": 200,
+                "following": 20
+               },
+               "tweet_counts": {
+                "media_tweets": 3,
+                "tweets": 1002
+               },
+               "verification": {
+                "verified": false
+               },
+               "location": {
+                "location": ""
+               },
+               "website": {
+                "url": ""
+               }
+              }
+             }
+            },
+            "legacy": {
+             "bookmark_count": 1,
+             "conversation_id_str": "2999",
+             "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+             "favorite_count": 5,
+             "full_text": "Buy now!",
+             "id_str": "2999",
+             "lang": "en",
+             "quote_count": 2,
+             "reply_count": 3,
+             "retweet_count": 4,
+             "user_id_str": "102",
+             "entities": {
+              "hashtags": [],
+              "symbols": [],
+              "timestamps": [],
+              "urls": [],
+              "user_mentions": []
+             }
+            },
+            "views": {
+             "count": "42",
+             "state": "EnabledWithCount"
+            }
+           }
+          },
+          "promotedMetadata": {
+           "advertiser_results": {}
+          }
+         }
+        }
+       },
+       {
+        "entryId": "messageprompt-1",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineItem",
+         "entryType": "TimelineTimelineItem",
+         "itemContent": {
+          "__typename": "TimelinePrompt",
+          "itemType": "TimelinePrompt"
+         }
+        }
+       },
+       {
+        "entryId": "conversation-1",
+        "sortIndex": "1",
+        "content": {
+         "__typename": "TimelineTimelineModule",
+         "entryType": "TimelineTimelineModule",
+         "displayType": "VerticalConversation",
+         "items": [
+          {
+           "entryId": "conversation-1-tweet-2007",
+           "item": {
+            "__typename": "TimelineTimelineItem",
+            "entryType": "TimelineTimelineItem",
+            "itemContent": {
+             "__typename": "TimelineTweet",
+             "itemType": "TimelineTweet",
+             "tweetDisplayType": "Tweet",
+             "tweet_results": {
+              "result": {
+               "__typename": "Tweet",
+               "rest_id": "2007",
+               "core": {
+                "user_results": {
+                 "result": {
+                  "__typename": "User",
+                  "id": "VXNlcjox",
+                  "rest_id": "101",
+                  "is_blue_verified": true,
+                  "core": {
+                   "created_at": "Mon Jan 17 07:10:30 +0000 2022",
+                   "name": "Alice",
+                   "screen_name": "user1"
+                  },
+                  "avatar": {
+                   "image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"
+                  },
+                  "privacy": {
+                   "protected": false
+                  },
+                  "profile_bio": {
+                   "description": "Bio of Alice",
+                   "entities": {
+                    "description": {}
+                   }
+                  },
+                  "relationship_counts": {
+                   "followers": 100,
+                   "following": 10
+                  },
+                  "tweet_counts": {
+                   "media_tweets": 3,
+                   "tweets": 1001
+                  },
+                  "verification": {
+                   "verified": false
+                  },
+                  "location": {
+                   "location": ""
+                  },
+                  "website": {
+                   "url": ""
+                  }
+                 }
+                }
+               },
+               "legacy": {
+                "bookmark_count": 1,
+                "conversation_id_str": "2007",
+                "created_at": "Mon Nov 23 17:11:36 +0000 2026",
+                "favorite_count": 5,
+                "full_text": "In a module",
+                "id_str": "2007",
+                "lang": "en",
+                "quote_count": 2,
+                "reply_count": 3,
+                "retweet_count": 4,
+                "user_id_str": "101",
+                "entities": {
+                 "hashtags": [],
+                 "symbols": [],
+                 "timestamps": [],
+                 "urls": [],
+                 "user_mentions": []
+                }
+               },
+               "views": {
+                "count": "42",
+                "state": "EnabledWithCount"
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        }
+       },
+       {
+        "entryId": "cursor-top-0",
+        "sortIndex": "0",
+        "content": {
+         "__typename": "TimelineTimelineCursor",
+         "entryType": "TimelineTimelineCursor",
+         "cursorType": "Top",
+         "value": "TOP-1"
+        }
+       },
+       {
+        "entryId": "cursor-bottom-0",
+        "sortIndex": "0",
+        "content": {
+         "__typename": "TimelineTimelineCursor",
+         "entryType": "TimelineTimelineCursor",
+         "cursorType": "Bottom",
+         "value": "PAGE-2"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

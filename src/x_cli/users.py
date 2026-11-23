@@ -1,0 +1,105 @@
+"""Profiles (``UserByScreenName``) and the tabs of a profile page: posts, replies, reposts and media."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+from x_cli import operations
+from x_cli.client import BASE
+from x_cli.client import XClient
+from x_cli.errors import NotFoundError
+from x_cli.models import Tweet
+from x_cli.models import User
+from x_cli.parser import parse_user
+from x_cli.timelines import dig
+from x_cli.timelines import paginate
+
+if TYPE_CHECKING:
+    from x_cli.cache import Cache
+
+PAGE_SIZE = 20  # what the web app asks for
+
+
+class Tab(StrEnum):
+    """The tabs of a profile page."""
+
+    posts = "posts"  # the account's tweets and its own threads, no retweets
+    replies = "replies"  # its tweets and its replies to anyone
+    reposts = "reposts"  # its retweets
+    media = "media"  # its tweets with photos, videos or GIFs
+
+
+OPERATION = {
+    Tab.posts: "UserOriginalsTimeline",
+    Tab.replies: "UserRepliesTimeline",
+    Tab.reposts: "UserRepostsTimeline",
+    Tab.media: "UserVideoTimeline",
+}
+PATH = {Tab.posts: "", Tab.replies: "/with_replies", Tab.reposts: "/reposts", Tab.media: "/media"}
+
+
+def clean_username(username: str) -> str:
+    """``@NASA``, ``NASA`` and ``https://x.com/NASA`` all give ``NASA``."""
+    name = username.strip().rstrip("/")
+    if "/" in name:
+        name = name.rsplit("/", 1)[1]
+    return name.removeprefix("@")
+
+
+async def get_user(client: XClient, username: str) -> User:
+    """The profile of ``@username``, from x.com; ``NotFoundError`` if it does not exist or is suspended."""
+    username = clean_username(username)
+    operation = operations.get("UserByScreenName")
+    variables = {**operation.variables, "screen_name": username}
+    data = await client.graphql(operation, variables, referer=f"{BASE}/{username}")
+    result = dig(data, "user", "result")
+    user = parse_user(result)
+    if user is None:
+        reason = (result or {}).get("reason") or (result or {}).get("message") or "does not exist"
+        raise NotFoundError(f"@{username}: {reason}.")
+    return user
+
+
+async def resolve_user(client: XClient, username: str, cache: Cache | None = None) -> User:
+    """The account of ``username``: from the cache when it was seen before, else from x.com (and then cached)."""
+    username = clean_username(username)
+    if cache and (user := await cache.find_user(username)):
+        return user
+    user = await get_user(client, username)
+    if cache:
+        await cache.observe(user)
+    return user
+
+
+async def user_tweets(
+    client: XClient,
+    user: User | str,
+    *,
+    tab: Tab | str = Tab.posts,
+    limit: int | None = None,
+    cache: Cache | None = None,
+) -> AsyncIterator[Tweet]:
+    """Yield the tweets of an account from one tab of its profile, newest first.
+
+    ``user`` is a ``User`` or a username (looked up in ``cache`` first). Only the account's own tweets are yielded:
+    not the tweets it answers (replies tab) nor the "who to follow" suggestions. The pinned tweet comes first on the
+    posts tab. Like search, a tab ends after a few hundred to a few thousand tweets.
+    """
+    tab = Tab(tab)
+    if not isinstance(user, User):
+        user = await resolve_user(client, user, cache)
+    operation = operations.get(OPERATION[tab])
+    variables = {**operation.variables, "userId": user.id, "count": PAGE_SIZE, "includePromotedContent": False}
+    owner_id = user.id
+    async for tweet in paginate(
+        client,
+        operation,
+        variables,
+        timeline=lambda data: dig(data, "user", "result", "timeline", "timeline"),
+        pick=lambda page: [t for t in page.tweets if t.author and t.author.id == owner_id],
+        limit=limit,
+        referer=f"{BASE}/{user.username}{PATH[tab]}",
+    ):
+        yield tweet

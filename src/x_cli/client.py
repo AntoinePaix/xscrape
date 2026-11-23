@@ -6,7 +6,10 @@ import asyncio
 import logging
 import re
 import time
+from collections import Counter
+from collections.abc import AsyncIterator
 from collections.abc import Iterable
+from contextlib import asynccontextmanager
 from types import TracebackType
 from typing import Any
 
@@ -22,6 +25,7 @@ from x_cli.operations import Operation
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
 from x_cli.proxies import mask_proxy
+from x_cli.transaction import TransactionIds
 
 BASE = "https://x.com"
 RETRY_STATUSES = frozenset({500, 502, 503, 504})
@@ -40,7 +44,8 @@ class XClient:
     Use it as ``async with XClient(Settings.load()) as x:``. Requests that fail with a network error or HTTP 5xx
     are sent again up to ``retries`` times; on HTTP 429 the client waits for the end of the rate-limit window
     (``x-rate-limit-reset``) when ``wait_on_rate_limit``. With ``proxies``, one proxy is used at a time and the
-    next one takes over when it fails. ``session`` replaces the HTTP session (for tests).
+    next one takes over when it fails. Each GraphQL call carries an ``x-client-transaction-id`` header unless
+    ``transaction_ids`` is false. ``session`` replaces the HTTP session (for tests).
     """
 
     def __init__(
@@ -53,6 +58,7 @@ class XClient:
         proxies: ProxyPool | Iterable[str] | None = None,
         wait_on_rate_limit: bool = True,
         language: str = "en",
+        transaction_ids: bool = True,
         session: Any = None,
     ) -> None:
         self.settings = settings
@@ -61,6 +67,9 @@ class XClient:
         self.wait_on_rate_limit = wait_on_rate_limit
         self.language = language
         self.bearer = settings.bearer
+        self.transaction_ids = transaction_ids
+        self._home_html: str | None = None
+        self._transactions: TransactionIds | None = None
         # A logged-in session should keep one address: stick to a proxy until it fails.
         self.proxies = proxies if isinstance(proxies, ProxyPool) else ProxyPool(proxies or (), rotation=Rotation.sticky)
         if session is None:
@@ -111,6 +120,28 @@ class XClient:
             await asyncio.sleep(self.retry_pause * 2**attempt)
             attempt += 1
 
+    @asynccontextmanager
+    async def stream(self, url: str) -> AsyncIterator[Any]:
+        """A streamed GET of a media file (pbs.twimg.com, video.twimg.com), through the current proxy.
+
+        The response has ``status_code``, ``headers`` and ``aiter_content()``; it is closed on exit. Only network
+        errors are reported to the proxy pool: the caller decides what to do with the status.
+        """
+        proxy = self.proxies.next()
+        kwargs: dict[str, Any] = {"stream": True, "headers": {"referer": f"{BASE}/"}}
+        if proxy:
+            kwargs["proxy"] = proxy
+        try:
+            resp = await self.session.request("GET", url, **kwargs)
+        except RequestException as exc:
+            self.proxies.report_failure(proxy)
+            raise XError(f"Network error via {mask_proxy(proxy)}: {exc}") from exc
+        self.proxies.report_success(proxy)
+        try:
+            yield resp
+        finally:
+            await resp.aclose()
+
     async def _wait_rate_limit(self, resp: Any) -> None:
         reset = resp.headers.get("x-rate-limit-reset")
         wait = max(0.0, float(reset) - time.time()) + 1 if reset and reset.isdigit() else 60.0
@@ -133,12 +164,17 @@ class XClient:
             headers["user-agent"] = self.settings.user_agent
         return headers
 
+    async def _home(self) -> str:
+        """x.com's home page (fetched once): it names the main script, and holds the transaction-id key."""
+        if self._home_html is None:
+            self._home_html = (await self._send("GET", f"{BASE}/home")).text or ""
+        return self._home_html
+
     async def ensure_bearer(self) -> str:
         """The bearer token of the web app: from the settings, else read from x.com's main script."""
         if self.bearer:
             return self.bearer
-        home = await self._send("GET", f"{BASE}/home")
-        script = MAIN_SCRIPT.search(home.text or "")
+        script = MAIN_SCRIPT.search(await self._home())
         if not script:
             raise XError("Could not find the main script of x.com: set X_CLI_BEARER (see README).")
         match = BEARER.search((await self._send("GET", script.group(0))).text or "")
@@ -148,16 +184,35 @@ class XClient:
         log.debug("Bearer token read from %s", script.group(0))
         return self.bearer
 
+    async def ensure_transactions(self) -> TransactionIds | None:
+        """The generator of ``x-client-transaction-id`` values, built from the home page on first use."""
+        if self.transaction_ids and self._transactions is None:
+            home = await self._home()
+            ondemand = await self._send("GET", TransactionIds.ondemand_url(home))
+            self._transactions = TransactionIds(home, ondemand.text or "")
+            log.debug("x-client-transaction-id generator ready")
+        return self._transactions
+
     async def graphql(self, operation: Operation, variables: dict[str, Any], *, referer: str = BASE) -> dict[str, Any]:
         """Call a GraphQL operation and return its decoded ``data``."""
         await self.ensure_bearer()
+        resp = await self._call(operation, variables, referer)
+        if resp.status_code == 404 and self._transactions is not None:
+            # A new x.com build changes the transaction-id key: reload it once before giving up.
+            log.info("%s: HTTP 404, reloading x.com's home page for a fresh x-client-transaction-id", operation.name)
+            self._home_html = self._transactions = None
+            resp = await self._call(operation, variables, referer)
+        return self._decode(resp, operation.name)
+
+    async def _call(self, operation: Operation, variables: dict[str, Any], referer: str) -> Any:
         url = BASE + operation.path
         headers = self._headers(referer)
+        transactions = await self.ensure_transactions()
+        if transactions:
+            headers["x-client-transaction-id"] = transactions.generate(operation.method, operation.path)
         if operation.method == "POST":
-            resp = await self._send("POST", url, json=operation.body(variables), headers=headers)
-        else:
-            resp = await self._send("GET", url, params=operation.payload(variables), headers=headers)
-        return self._decode(resp, operation.name)
+            return await self._send("POST", url, json=operation.body(variables), headers=headers)
+        return await self._send("GET", url, params=operation.payload(variables), headers=headers)
 
     @staticmethod
     def _decode(resp: Any, name: str) -> dict[str, Any]:
@@ -168,7 +223,10 @@ class XClient:
                 "or refresh the cookies with `x-cli config import-curl FILE`.",
             )
         if status == 404:
-            raise NotFoundError(f"{name}: HTTP 404. The query id may be outdated: import a fresh request.")
+            raise NotFoundError(
+                f"{name}: HTTP 404. The query id may be outdated (import a fresh request with "
+                "`x-cli config import-curl FILE`), or x.com refused the x-client-transaction-id.",
+            )
         try:
             payload = resp.json()
         except ValueError:
@@ -179,6 +237,7 @@ class XClient:
         if errors and not payload.get("data"):
             messages = "; ".join(str(e.get("message")) for e in errors)
             raise XError(f"{name}: {messages}")
-        for error in errors:  # partial answers: some fields failed, the rest is usable
-            log.warning("%s: %s", name, error.get("message"))
+        # Partial answers: some fields failed, the rest is usable. x.com often repeats one error for every item.
+        for message, count in Counter(str(e.get("message")) for e in errors).items():
+            log.warning("%s: %s%s", name, message, f" ({count} times)" if count > 1 else "")
         return payload.get("data") or {}

@@ -8,11 +8,14 @@ authors = [{ name = "Antoine Paix" }]
 requires-python = ">=3.11"
 dependencies = [
     "aiofiles>=25.1",
+    "aiosqlite>=0.20",
+    "beautifulsoup4>=4.12",
     "browser-cookie3>=0.20",
     "curl-cffi>=0.17",
     "pydantic>=2.7",
     "rich>=13",
     "typer>=0.12",
+    "xclienttransaction>=1.0.3",
 ]
 
 [project.scripts]
@@ -28,6 +31,11 @@ dev = [
     "pytest>=9.2",
     "ruff>=0.17.6",
 ]
+
+[tool.uv.build-backend]
+# .gitignore does not apply to builds: never ship captured requests (they hold the session) in the sdist or wheel.
+source-exclude = ["*.curl", "*.har", ".env", ".env.*", "token.json"]
+wheel-exclude = ["*.curl", "*.har", ".env", ".env.*", "token.json"]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]

@@ -7,17 +7,19 @@ app, with the session of your browser.
 
 - No API key: it calls the same GraphQL API as x.com's web app (`/i/api/graphql`), with your session cookies
 - Requests with [curl_cffi](https://github.com/lexiforest/curl_cffi), impersonating a real browser's TLS fingerprint
-- The GraphQL operations (query ids, feature flags) are imported from requests copied out of the browser, so a new
-  x.com release needs no code change
+- Signs each call with an `x-client-transaction-id` header, like the web app (x.com refuses searches without it)
+- The GraphQL operations (query ids, feature flags) are built in, and can be refreshed from requests copied out of
+  the browser, so a new x.com release needs no code change
 - Waits for the end of the rate-limit window on HTTP 429; retries on network errors and 5xx
 - HTTP(S) and SOCKS proxies with failover
+- Downloads photos, videos and GIFs in parallel (an `asyncio` queue of workers, files written with `aiofiles`)
+- Every account seen is remembered in a local SQLite cache (`aiosqlite`), which saves a profile request per command
 - Command `x-cli`, or `python -m x_cli`, or use it as a library
 
 Requires Python 3.11 or later.
 
-> **Status: structure only.** The session, the GraphQL client, the request import and the `raw` command work. The
-> scraping commands (search, user tweets, tweet details…) and the parser of the answers come next, from captured
-> requests.
+> **Status:** search (tweets, people, lists), profiles, the tabs of a profile (posts, replies, reposts, media) and
+> media downloads work. Tweet details (with the replies to a tweet) come next, from captured requests.
 
 ## Installation
 
@@ -69,19 +71,36 @@ x-cli config show                       # where the session comes from, known op
 | `X_CLI_BEARER` | Bearer token of the web app; without it, it is read from x.com's main script |
 | `X_CLI_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
 | `X_CLI_ENV_FILE` | Path of a `.env` file to load first |
+| `X_CLI_CACHE_DIR` | Folder of the cache database (default `~/.cache/x-cli`) |
 
 Real environment variables take precedence over the `.env` file. **Never commit `.env` or `*.curl` files**: they
-hold your session. They are listed in `.gitignore`, and the pre-commit hooks refuse them.
+hold your session. They are listed in `.gitignore`, the pre-commit hooks refuse them, and `pyproject.toml` leaves
+them out of the built package, so captures can be kept anywhere in the clone (for example `src/x_cli/curl_requests/`).
 
 ### Commands
 
 | Command | Description |
 | --- | --- |
+| `x-cli search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
+| `x-cli user USERNAME [-o FILE]` | Show the profile of an account as JSON |
+| `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
+| `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
+| `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
+| `x-cli cache stats` / `clear [-y]` | Cache location and number of users / empty the cache |
 | `x-cli raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
 | `x-cli config import-curl FILE` | Save the session and the GraphQL operation of a request copied as cURL |
 | `x-cli config show` | Show where the session comes from and the known operations |
 
 ```bash
+x-cli search "python lang:en" -n 200 -o python.jsonl       # latest tweets, one JSON object per line
+x-cli search "from:NASA filter:media" -p top -n 50         # x.com's search syntax: from:, since:, until:, lang:...
+x-cli search "data science" -p people -n 40                # accounts
+x-cli search python -p lists                               # lists
+x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
+x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
+x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
+x-cli download NASA -n 100                                 # media of its last 100 media tweets -> downloads/NASA/
+x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
 x-cli raw SearchTimeline                                   # with the variables of the imported request
 x-cli raw SearchTimeline -V '{"rawQuery":"python","count":20,"querySource":"typed_query","product":"Latest"}' -o search.json
 ```
@@ -95,7 +114,7 @@ Same options, with the same names, as in the other scraper repos:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `-o`, `--output` | | `raw`: file to write the answer to |
+| `-o`, `--output` | | File to write the results to, instead of the terminal |
 | `-x`, `--proxy` | | Proxy to use; repeat for several (see [Proxies](#proxies)) |
 | `--proxy-file` | | File with one proxy per line |
 | `--impersonate` | `chrome` | curl_cffi browser fingerprint |
@@ -111,6 +130,13 @@ Options specific to x-cli:
 | --- | --- | --- |
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
+| `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists` |
+| `-n`, `--limit` | `100` | `search`, `tweets`: maximum number of results; `download`: of tweets (default: all) |
+| `-t`, `--tab` | `posts` | `tweets`, `download` (`media` by default): tab of the profile, `posts`, `replies`, `reposts`, `media` |
+| `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/` |
+| `-c`, `--concurrency` | `4` | `download`: files downloaded at the same time |
+| `--overwrite` | | `download`: download again the files that exist (they are skipped otherwise) |
+| `-s`, `--search` | | `cache users`: only the users whose username or name contains this |
 | `-V`, `--variables JSON` | the imported ones | `raw`: variables of the call |
 
 ## Proxies
@@ -135,8 +161,57 @@ x-cli raw SearchTimeline --proxy-file proxies.txt
 
 ## Output
 
-`raw` prints the `data` of the GraphQL answer as JSON, or writes it to `-o FILE`. The models of the scraped data
-(`Tweet`, `User`, `Media` in `src/x_cli/models.py`) are defined; the commands that fill them come next.
+`search` prints one tweet per line (JSON Lines), or writes them to `-o FILE`. Each line is a `Tweet` of
+`src/x_cli/models.py`, without its empty fields:
+
+```json
+{"id": "2124903027370774900", "author": {"id": "11348282", "username": "NASA", "name": "NASA", "followers": 92134873, …},
+ "text": "…", "created_at": "2026-11-23T16:28:55Z", "lang": "en", "replies": 120, "retweets": 450, "likes": 3100,
+ "views": 250000, "media": [{"kind": "video", "url": "https://video.twimg.com/….mp4", …}],
+ "hashtags": [], "mentions": [], "urls": [], "reply_to": "…", "quoted": {…}, "retweeted": {…}}
+```
+
+Long tweets have their whole text (not cut at 280 characters), videos and GIFs the URL of their best MP4. `views`
+is missing while x.com does not show a count yet. With `-p people` each line is a `User`, with `-p lists` a
+`TwitterList` (`id`, `name`, `description`, `created_at`, `members`, `subscribers`, `private`, `owner`).
+
+`user` prints one `User`: `id`, `username`, `name`, `description`, `created_at`, `followers`, `following`, `tweets`,
+`verified`, `protected`, `location`, `website` (the real address, not its t.co link), `avatar` (full size) and
+`banner`. `tweets` gives a tab of the profile page, always limited to the account's own tweets:
+
+| Tab | Operation | Content |
+| --- | --- | --- |
+| `posts` | `UserOriginalsTimeline` | the pinned tweet, then its tweets and own threads; no retweets |
+| `replies` | `UserRepliesTimeline` | its tweets and replies to anyone (`reply_to` is the id of the answered tweet; the answered tweets themselves are left out) |
+| `reposts` | `UserRepostsTimeline` | its retweets (`retweeted` holds the original tweet) |
+| `media` | `UserVideoTimeline` | its tweets with photos, videos or GIFs |
+
+### Downloads
+
+`download` takes the tweets of a tab (`media` by default) and downloads every photo (original size), video (best
+MP4) and GIF (as MP4) into `DIR/USERNAME/`, named `<date>_<tweet id>_<n>.<ext>`, e.g. `20261123_2124903027370774900_1.mp4`;
+the tweet is `https://x.com/i/status/<tweet id>`. A retweet gives the files of the original tweet. Pages of tweets
+are fetched as the downloads progress (a bounded `asyncio.Queue` between the timeline and `-c` workers); each file
+is written to `NAME.part`, checked against its announced size and renamed, so an interrupted run leaves no
+half-written file under its final name, and the next run skips what is already there. The files are fetched with
+the same browser fingerprint and proxies as the API calls. The exit code is `1` if a file failed.
+
+### Cache
+
+Every command stores the accounts it sees in `~/.cache/x-cli/cache.db` (SQLite, `X_CLI_CACHE_DIR` to move it): the
+authors of tweets, of quoted and retweeted tweets, accounts found by search, list owners and profiles. The `users`
+table has the columns of `User` (`user_id`, `username`, `name`, `followers`…) plus `first_seen` and `last_seen`; a
+value that a sighting does not give never erases a known one.
+
+`tweets` and `download` look the username up in the cache first, and only call `UserByScreenName` for an account
+never seen. `user` always fetches the profile (and updates the cache). An account that changed its username is found
+under its new name once seen again; if an old name points to the wrong account, run `x-cli cache clear`.
+
+```bash
+x-cli cache stats
+x-cli cache users -s nasa -n 20          # table in the terminal
+x-cli cache users -o users.jsonl         # export every cached account
+``` `raw` prints the `data` of the GraphQL answer as JSON.
 
 ## Library use
 
@@ -145,21 +220,37 @@ import asyncio
 
 from x_cli import Settings
 from x_cli import XClient
-from x_cli import operations
+from x_cli import search
 
 
 async def main():
     async with XClient(Settings.load("firefox")) as client:
-        search = operations.get("SearchTimeline")
-        data = await client.graphql(search, {**search.variables, "rawQuery": "python"})
-        print(list(data))
+        async for tweet in search(client, "python lang:en", product="Latest", limit=50):
+            print(tweet.created_at, tweet.author.username, tweet.text[:80])
 
 
 asyncio.run(main())
 ```
 
-`XClient` accepts `impersonate`, `timeout`, `retries`, `proxies` (a list of proxies or a `ProxyPool`),
-`wait_on_rate_limit` and `language`. Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`,
+`search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
+tab="media")` for the tweets of an account, and `await get_user(client, "NASA")` returns a profile. With a cache:
+
+```python
+from x_cli import Cache
+from x_cli import Downloader
+from x_cli import jobs_from
+from x_cli import resolve_user
+from x_cli import user_tweets
+from x_cli.config import cache_path
+
+async with XClient(Settings.load()) as client, Cache(cache_path()) as cache:
+    user = await resolve_user(client, "NASA", cache)  # cache first, then x.com
+    tweets = user_tweets(client, user, tab="media", limit=50)
+    stats = await Downloader(client, concurrency=4).run(jobs_from(tweets, Path("downloads/NASA")))
+```
+`XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`,
+`parse_tweet`, `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`, `timeout`, `retries`,
+`proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language` and `transaction_ids`. Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`,
 `NotFoundError`, `RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
 
 ## How it works
@@ -169,8 +260,14 @@ asyncio.run(main())
   `abs.twimg.com/responsive-web/client-web/main.<hash>.js` when `X_CLI_BEARER` is not set).
 - **GraphQL.** Each call is `/i/api/graphql/<query id>/<operation>` with `variables`, `features` and sometimes
   `fieldToggles` as JSON: a GET query string, or a POST body. x.com changes the query ids and the feature flags with
-  its releases, so `config import-curl` saves those of a captured request to `~/.config/x-cli/operations.json`. A
-  `404` or an error about features usually means it is time to import a fresh request.
+  its releases, so `config import-curl` saves those of a captured request to `~/.config/x-cli/operations.json`, which
+  overrides the built-in ones. A `404` or an error about features usually means it is time to import a fresh request.
+- **Transaction id.** The web app signs each call with an `x-client-transaction-id` header, and x.com answers `404`
+  to searches without a valid one (a value copied from the browser does not work either). It is computed from the
+  method, the path, the time and keys of x.com's home page and `ondemand.s` script, by the
+  [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library; x-cli fetches the home page
+  once per run, through its own session and proxies, and reloads it once if a call still gets a `404` (a new x.com
+  build changes the keys).
 - **Rate limits.** Each endpoint has a quota per 15-minute window. The answers give `x-rate-limit-remaining` and
   `x-rate-limit-reset`; on HTTP 429 the client waits until the reset (`--no-wait` to stop instead).
 
@@ -227,15 +324,22 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
-├── cli.py          # command line (typer): raw, config import-curl, config show
+├── cli.py          # command line (typer): search, user, tweets, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
+├── transaction.py  # x-client-transaction-id header (XClientTransaction library)
+├── timelines.py    # paging through a timeline by its cursor
+├── search.py       # search: tweets, people, lists
+├── users.py        # profiles, the tabs of a profile
+├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
+├── downloader.py   # media downloads: asyncio queue of workers, aiofiles
+├── parser.py       # GraphQL answers -> Tweet / User / Media
 ├── config.py       # settings: .env / environment / browser cookies
 ├── operations.py   # GraphQL operations: query ids, feature flags, operations.json
 ├── curl_import.py  # session and operation from a request copied as cURL
 ├── proxies.py      # proxy parsing, rotation and failover
 ├── models.py       # Tweet / User / Media
 └── errors.py       # error classes shown without a traceback
-tests/              # pytest suite, live smoke tests
+tests/              # pytest suite (fixtures: made-up answers in x.com's shape), live smoke tests
 ```
 
 ## License

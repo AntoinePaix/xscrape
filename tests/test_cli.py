@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -58,11 +59,11 @@ def test_version():
 def test_help_lists_commands():
     result = runner.invoke(app, ["-h"])
     assert result.exit_code == 0
-    for command in ("raw", "config"):
+    for command in ("search", "user", "tweets", "download", "cache", "raw", "config"):
         assert command in plain_output(result)
 
 
-@pytest.mark.parametrize("command", [["raw"]])
+@pytest.mark.parametrize("command", [["raw"], ["search"], ["user"], ["tweets"], ["download"]])
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
     assert result.exit_code == 0
@@ -113,3 +114,144 @@ def test_import_curl_then_show(tmp_path):
     assert result.exit_code == 0
     assert "UserTweets" in plain_output(result) and "Q9" in plain_output(result)
     assert "a1" not in plain_output(result)
+
+
+@pytest.fixture
+def search_pages(monkeypatch):
+    """GraphQL calls answered with the search fixtures, page after page."""
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    pages = [json.loads((fixtures / f"search_page{n}.json").read_text()) for n in (1, 2, 3)]
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append(variables)
+        return pages[len(calls) - 1]
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    return calls
+
+
+def test_search_prints_json_lines(search_pages):
+    result = runner.invoke(app, ["search", "python", "-n", "3", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [r["id"] for r in rows] == ["2001", "2002", "2003"]
+    assert rows[0]["author"]["username"] == "user1" and "views" not in rows[1]  # None values are left out
+
+
+def test_search_to_a_file_with_a_product(search_pages, tmp_path):
+    result = runner.invoke(app, ["search", "from:user1", "-p", "top", "-o", "tweets.jsonl"])
+    assert result.exit_code == 0, plain_output(result)
+    assert len((tmp_path / "tweets.jsonl").read_text().splitlines()) == 8
+    assert search_pages[0]["product"] == "Top" and search_pages[0]["rawQuery"] == "from:user1"
+    assert "8 tweet(s)" in plain_output(result)
+
+
+def test_search_people_and_lists(monkeypatch):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+
+    for product, name, expected in [
+        ("people", "search_people_page1", "user1"),
+        ("lists", "search_lists_page1", "Space news"),
+    ]:
+        answer = json.loads((fixtures / f"{name}.json").read_text())
+
+        async def graphql(self, operation, variables, *, referer="https://x.com", answer=answer):
+            return answer
+
+        monkeypatch.setattr(cli.XClient, "graphql", graphql)
+        result = runner.invoke(app, ["search", "data", "-p", product, "-n", "1", "-q"])
+        assert result.exit_code == 0, plain_output(result)
+        [row] = [json.loads(line) for line in result.stdout.splitlines()]
+        assert expected in (row.get("username"), row.get("name"))
+
+
+def test_user_and_tweets(monkeypatch, tmp_path):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    names = ["user_by_screen_name", "user_tweets_page1", "user_tweets_page2", "user_tweets_page3"]
+    answers = {name: json.loads((fixtures / f"{name}.json").read_text()) for name in names}
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append(operation.name)
+        if operation.name == "UserByScreenName":
+            return answers["user_by_screen_name"]
+        return answers[f"user_tweets_page{calls.count('UserOriginalsTimeline')}"]
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    result = runner.invoke(app, ["user", "@user1", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert json.loads(result.stdout)["website"] == "https://example.com/"
+
+    result = runner.invoke(app, ["tweets", "user1", "-o", "tweets.jsonl"])
+    assert result.exit_code == 0, plain_output(result)
+    rows = [json.loads(line) for line in (tmp_path / "tweets.jsonl").read_text().splitlines()]
+    assert [r["id"] for r in rows] == ["3000", "3001", "3002", "3003", "3004", "3005"]
+    assert "6 tweet(s)" in plain_output(result)
+
+
+def test_download_and_cache_commands(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    profile = json.loads((fixtures / "user_by_screen_name.json").read_text())
+    page = json.loads((fixtures / "search_page1.json").read_text())  # tweets with media, by user1 and others
+    timeline = {
+        "user": {"result": {"timeline": {"timeline": page["search_by_raw_query"]["search_timeline"]["timeline"]}}}
+    }
+    timeline["user"]["result"]["timeline"]["timeline"]["instructions"][0]["entries"][-1]["content"]["value"] = "END"
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append(operation.name)
+        if operation.name == "UserByScreenName":
+            return profile
+        return timeline if variables.get("cursor") != "END" else {}
+
+    class Body:
+        def __init__(self):
+            self.status_code = 200
+            self.headers = {"content-length": "4"}
+
+        async def aiter_content(self):
+            yield b"data"
+
+    @asynccontextmanager
+    async def stream(self, url):
+        yield Body()
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    monkeypatch.setattr(cli.XClient, "stream", stream)
+    result = runner.invoke(app, ["download", "@user1", "-d", "out", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    files = sorted(p.name for p in (tmp_path / "out" / "user1").iterdir())
+    # user1's tweets only: 2001 (photo), 2005 (retweet of 1998: its GIF); not user2's video
+    assert files == ["20261123_1998_1.mp4", "20261123_2001_1.jpg"]
+    assert "2 downloaded" in plain_output(result)
+    assert calls == ["UserByScreenName", "UserVideoTimeline", "UserVideoTimeline"]
+
+    calls.clear()
+    result = runner.invoke(app, ["tweets", "user1", "-t", "reposts", "-n", "1", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert calls == ["UserRepostsTimeline"]  # the user id came from the cache
+
+    result = runner.invoke(app, ["cache", "stats"])
+    assert result.exit_code == 0 and "user(s)" in plain_output(result)
+    result = runner.invoke(app, ["cache", "users", "-s", "user", "-o", "users.jsonl"])
+    assert result.exit_code == 0, plain_output(result)
+    usernames = {json.loads(line)["username"] for line in (tmp_path / "users.jsonl").read_text().splitlines()}
+    assert usernames == {"user1", "user3"}  # user1's tweets, and the author of the retweeted tweet
+    result = runner.invoke(app, ["cache", "users"])
+    assert result.exit_code == 0 and "user3" in plain_output(result)
+    result = runner.invoke(app, ["cache", "clear", "-y"])
+    assert result.exit_code == 0
+    result = runner.invoke(app, ["cache", "stats"])
+    assert "\n0 user(s)" in plain_output(result) or ": 0 user(s)" in plain_output(result)

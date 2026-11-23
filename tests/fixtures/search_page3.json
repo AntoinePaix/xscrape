@@ -1,0 +1,28 @@
+{
+ "search_by_raw_query": {
+  "search_timeline": {
+   "timeline": {
+    "instructions": [
+     {
+      "type": "TimelineAddEntries",
+      "entries": []
+     },
+     {
+      "type": "TimelineReplaceEntry",
+      "entry_id_to_replace": "cursor-bottom-0",
+      "entry": {
+       "entryId": "cursor-bottom-0",
+       "sortIndex": "0",
+       "content": {
+        "__typename": "TimelineTimelineCursor",
+        "entryType": "TimelineTimelineCursor",
+        "cursorType": "Bottom",
+        "value": "PAGE-4"
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

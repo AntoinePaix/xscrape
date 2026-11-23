@@ -24,7 +24,7 @@ def test_saved_operations_override_and_round_trip():
     operations.save(OP)
     operations.save(Operation("UserTweets", "Q2"))
     assert operations.get("SearchTimeline") == OP
-    assert sorted(operations.all_operations()) == ["SearchTimeline", "UserTweets"]
+    assert set(operations.all_operations()) == {*operations.BUILTIN, "UserTweets"}
     assert json.loads(operations.OPERATIONS_FILE.read_text())["UserTweets"]["query_id"] == "Q2"
 
 
