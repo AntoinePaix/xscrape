@@ -88,3 +88,15 @@ def test_live_tabs_and_download(tmp_path):
     assert len(reposts) == 3 and all(t.retweeted for t in reposts)
     assert stats.downloaded >= 1 and not stats.failed
     assert sum(p.stat().st_size for p in tmp_path.iterdir()) == stats.bytes
+
+
+def test_live_following():
+    from x_cli.users import following
+
+    async def go():
+        async with XClient(_settings()) as client:
+            return [user async for user in following(client, "NASA", limit=80)]
+
+    accounts = asyncio.run(go())
+    assert len({u.id for u in accounts}) == 80  # more than one page
+    assert all(u.username for u in accounts)

@@ -59,11 +59,13 @@ def test_version():
 def test_help_lists_commands():
     result = runner.invoke(app, ["-h"])
     assert result.exit_code == 0
-    for command in ("search", "user", "tweets", "download", "cache", "raw", "config"):
+    for command in ("search", "user", "tweets", "followers", "following", "download", "cache", "raw", "config"):
         assert command in plain_output(result)
 
 
-@pytest.mark.parametrize("command", [["raw"], ["search"], ["user"], ["tweets"], ["download"]])
+@pytest.mark.parametrize(
+    "command", [["raw"], ["search"], ["user"], ["tweets"], ["followers"], ["following"], ["download"]]
+)
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
     assert result.exit_code == 0
@@ -313,3 +315,37 @@ def test_download_from_a_search(monkeypatch, tmp_path):
 def test_download_usage_errors(args, message):
     result = runner.invoke(app, ["download", *args])
     assert result.exit_code == 2 and message in " ".join(plain_output(result).replace("│", " ").split())
+
+
+def test_followers_and_following_commands(monkeypatch, tmp_path):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    answers = {
+        name: json.loads((fixtures / f"{name}.json").read_text())
+        for name in ("user_by_screen_name", "relations_page1", "relations_page2")
+    }
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append(operation.name)
+        if operation.name == "UserByScreenName":
+            return answers["user_by_screen_name"]
+        return answers["relations_page2" if variables.get("cursor") else "relations_page1"]
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    result = runner.invoke(app, ["followers", "user1", "--verified", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [json.loads(line)["username"] for line in result.stdout.splitlines()] == ["user1", "user2"]
+    assert calls == ["UserByScreenName", "BlueVerifiedFollowers", "BlueVerifiedFollowers"]
+
+    calls.clear()
+    result = runner.invoke(app, ["following", "@user1", "-n", "1", "-o", "following.jsonl"])
+    assert result.exit_code == 0, plain_output(result)
+    assert len((tmp_path / "following.jsonl").read_text().splitlines()) == 1
+    assert calls == ["Following"]  # user1 is in the cache now
+    assert "1 account(s)" in plain_output(result)
+
+    result = runner.invoke(app, ["cache", "users", "-o", "users.jsonl"])
+    usernames = {json.loads(line)["username"] for line in (tmp_path / "users.jsonl").read_text().splitlines()}
+    assert usernames == {"user1", "user2"}  # the listed accounts are cached

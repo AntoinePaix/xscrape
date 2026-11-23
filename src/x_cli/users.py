@@ -1,4 +1,5 @@
-"""Profiles (``UserByScreenName``) and the tabs of a profile page: posts, replies, reposts and media."""
+"""Profiles (``UserByScreenName``), the tabs of a profile page (posts, replies, reposts, media), and its followers and
+following."""
 
 from __future__ import annotations
 
@@ -136,3 +137,72 @@ async def user_media(
     )
     async for tweet in with_media(user_tweets(client, user, tab=Tab.posts), limit):
         yield tweet
+
+
+class Relation(StrEnum):
+    """The lists of accounts of a profile page."""
+
+    followers = "followers"
+    verified_followers = "verified_followers"  # its followers with a verified account
+    following = "following"
+
+
+RELATION_OPERATION = {
+    Relation.followers: "Followers",
+    Relation.verified_followers: "BlueVerifiedFollowers",
+    Relation.following: "Following",
+}
+
+
+async def user_relations(
+    client: XClient,
+    user: User | str,
+    relation: Relation | str,
+    *,
+    limit: int | None = None,
+    cache: Cache | None = None,
+) -> AsyncIterator[User]:
+    """Yield the followers, verified followers or followed accounts of an account, most recent first.
+
+    ``user`` is a ``User`` or a username (looked up in ``cache`` first). Suspended accounts are left out. The list of
+    a protected account is only visible to its followers. Like timelines, a long list ends after some thousands.
+    """
+    relation = Relation(relation)
+    if not isinstance(user, User):
+        user = await resolve_user(client, user, cache)
+    operation = operations.get(RELATION_OPERATION[relation])
+    variables = {**operation.variables, "userId": user.id, "count": PAGE_SIZE, "includePromotedContent": False}
+    async for account in paginate(
+        client,
+        operation,
+        variables,
+        timeline=lambda data: dig(data, "user", "result", "timeline", "timeline"),
+        pick=lambda page: page.users,
+        limit=limit,
+        referer=f"{BASE}/{user.username}/{relation.value}",
+    ):
+        yield account
+
+
+def followers(
+    client: XClient,
+    user: User | str,
+    *,
+    verified: bool = False,
+    limit: int | None = None,
+    cache: Cache | None = None,
+) -> AsyncIterator[User]:
+    """Yield the followers of an account (only the verified ones with ``verified``), most recent first."""
+    relation = Relation.verified_followers if verified else Relation.followers
+    return user_relations(client, user, relation, limit=limit, cache=cache)
+
+
+def following(
+    client: XClient,
+    user: User | str,
+    *,
+    limit: int | None = None,
+    cache: Cache | None = None,
+) -> AsyncIterator[User]:
+    """Yield the accounts an account follows, most recently followed first."""
+    return user_relations(client, user, Relation.following, limit=limit, cache=cache)

@@ -7,6 +7,8 @@ import pytest
 from x_cli.errors import NotFoundError
 from x_cli.models import User
 from x_cli.users import clean_username
+from x_cli.users import followers
+from x_cli.users import following
 from x_cli.users import get_user
 from x_cli.users import user_tweets
 
@@ -172,3 +174,33 @@ def test_user_media_uses_the_media_tab_when_it_has_tweets():
 
     assert asyncio.run(go()) == ["3000", "3001"]
     assert [c[0] for c in client.calls] == ["UserVideoTimeline"]
+
+
+@pytest.mark.parametrize(
+    ("call", "operation", "path"),
+    [
+        (lambda c, u: followers(c, u), "Followers", "followers"),
+        (lambda c, u: followers(c, u, verified=True), "BlueVerifiedFollowers", "verified_followers"),
+        (lambda c, u: following(c, u), "Following", "following"),
+    ],
+)
+def test_followers_and_following(call, operation, path):
+    client = FakeClient(fixture("relations_page1"), fixture("relations_page2"))
+
+    async def go():
+        return [u.username async for u in call(client, User(id="101", username="user1"))]
+
+    assert asyncio.run(go()) == ["user1", "user2"]  # the suspended account is left out
+    name, variables, referer = client.calls[0]
+    assert (name, variables["userId"], referer) == (operation, "101", f"https://x.com/user1/{path}")
+    assert client.calls[1][1]["cursor"] == "REL-2" and len(client.calls) == 2  # ends on the empty page
+
+
+def test_relations_resolve_the_username_and_limit():
+    client = FakeClient(fixture("user_by_screen_name"), fixture("relations_page1"))
+
+    async def go():
+        return [u.id async for u in following(client, "@user1", limit=1)]
+
+    assert asyncio.run(go()) == ["101"]
+    assert [c[0] for c in client.calls] == ["UserByScreenName", "Following"]

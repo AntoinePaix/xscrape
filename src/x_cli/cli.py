@@ -1,4 +1,4 @@
-"""Command-line interface: ``x-cli search|user|tweets|download|cache|raw|config ...``."""
+"""Command-line interface: ``x-cli search|user|tweets|followers|following|download|cache|raw|config ...``."""
 
 from __future__ import annotations
 
@@ -59,6 +59,8 @@ from x_cli.timelines import T
 from x_cli.transaction import OndemandCache
 from x_cli.users import Tab
 from x_cli.users import clean_username
+from x_cli.users import followers
+from x_cli.users import following
 from x_cli.users import get_user
 from x_cli.users import resolve_user
 from x_cli.users import user_media
@@ -380,6 +382,65 @@ def tweets_command(
     async def work(client: XClient, cache: Cache) -> None:
         tweets = user_tweets(client, username, tab=tab, limit=limit, cache=cache)
         await _write_lines(_observed(cache, tweets), output, "tweet")
+
+    _run(net, work)
+
+
+UsernameArg = Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")]
+AccountLimitOpt = Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of accounts.")]
+AccountOutputOpt = Annotated[
+    Path | None,
+    typer.Option("--output", "-o", help="Write the accounts to this file (JSON Lines) instead of the terminal."),
+]
+
+
+@app.command("followers")
+def followers_command(
+    username: UsernameArg,
+    verified: Annotated[bool, typer.Option("--verified", help="Only the followers with a verified account.")] = False,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the followers of an account, most recent first, as JSON Lines (one account per line)."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        accounts = followers(client, username, verified=verified, limit=limit, cache=cache)
+        await _write_lines(_observed(cache, accounts), output, "account")
+
+    _run(net, work)
+
+
+@app.command("following")
+def following_command(
+    username: UsernameArg,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the accounts an account follows, most recently followed first, as JSON Lines."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        accounts = following(client, username, limit=limit, cache=cache)
+        await _write_lines(_observed(cache, accounts), output, "account")
 
     _run(net, work)
 

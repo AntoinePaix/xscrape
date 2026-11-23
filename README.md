@@ -18,8 +18,8 @@ app, with the session of your browser.
 
 Requires Python 3.11 or later.
 
-> **Status:** search (tweets, people, lists), profiles, the tabs of a profile (posts, replies, reposts, media) and
-> media downloads work. Tweet details (with the replies to a tweet) come next, from captured requests.
+> **Status:** search (tweets, people, lists), profiles, the tabs of a profile (posts, replies, reposts, media),
+> followers and following, and media downloads work. Tweet details (with the replies to a tweet) come next, from captured requests.
 
 ## Installation
 
@@ -84,6 +84,8 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `x-cli search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
 | `x-cli user USERNAME [-o FILE]` | Show the profile of an account as JSON |
 | `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
+| `x-cli followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
+| `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
 | `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
 | `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
@@ -100,6 +102,8 @@ x-cli search python -p lists                               # lists
 x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
 x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
+x-cli following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
+x-cli followers NASA --verified -n 200                     # its followers with a verified account
 x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
 x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
 x-cli download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
@@ -134,7 +138,8 @@ Options specific to x-cli:
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
-| `-n`, `--limit` | `100` | `search`, `tweets`: maximum number of results; `download`: of tweets with media (default: all) |
+| `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`: maximum number of results; `download`: of tweets with media (default: all) |
+| `--verified` | | `followers`: only the followers with a verified account (`BlueVerifiedFollowers`) |
 | `-t`, `--tab` | `posts` | `tweets`, `download`: tab of the profile, `posts`, `replies`, `reposts` or `media` |
 | `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/`, or `DIR/search/QUERY/` |
 | `-c`, `--concurrency` | `4` | `download`: files downloaded at the same time |
@@ -190,6 +195,11 @@ prints the `data` of the GraphQL answer as JSON.
 | `reposts` | `UserRepostsTimeline` | its retweets (`retweeted` holds the original tweet) |
 | `media` | `UserVideoTimeline` | its tweets with photos, videos or GIFs |
 
+`followers` and `following` print one `User` per line, most recent first: the followers of an account (`Followers`,
+or `BlueVerifiedFollowers` with `--verified`) or the accounts it follows (`Following`). x.com sends about 50 to 70
+accounts per page; suspended accounts are left out, so a list can be a little shorter than the count of the profile.
+The lists of a protected account are only visible to its followers.
+
 ### Downloads
 
 `download` takes the tweets of a profile tab (`posts` by default: the pinned tweet, then the account's tweets and
@@ -222,11 +232,12 @@ x-cli download -s "from:NASA" -p latest -n 100 --overwrite # download again what
 ### Cache
 
 Every command stores the accounts it sees in `~/.cache/x-cli/cache.db` (SQLite, `X_CLI_CACHE_DIR` to move it): the
-authors of tweets, of quoted and retweeted tweets, accounts found by search, list owners and profiles. The `users`
+authors of tweets, of quoted and retweeted tweets, accounts found by search, followers and followed accounts, list
+owners and profiles. The `users`
 table has the columns of `User` (`user_id`, `username`, `name`, `followers`…) plus `first_seen` and `last_seen`; a
 value that a sighting does not give never erases a known one.
 
-`tweets` and `download` look the username up in the cache first, and only call `UserByScreenName` for an account
+`tweets`, `followers`, `following` and `download` look the username up in the cache first, and only call `UserByScreenName` for an account
 never seen. `user` always fetches the profile (and updates the cache). An account that changed its username is found
 under its new name once seen again; if an old name points to the wrong account, run `x-cli cache clear`.
 
@@ -263,7 +274,8 @@ asyncio.run(main())
 ```
 
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
-tab="media")` for the tweets of an account, and `await get_user(client, "NASA")` returns a profile. With a cache:
+tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client,
+"NASA")` for its accounts, and `await get_user(client, "NASA")` returns a profile. With a cache:
 
 ```python
 from x_cli import Cache
@@ -378,12 +390,12 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
-├── cli.py          # command line (typer): search, user, tweets, download, cache, raw, config
+├── cli.py          # command line (typer): search, user, tweets, followers, following, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
 ├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
-├── users.py        # profiles, the tabs of a profile
+├── users.py        # profiles, the tabs of a profile, followers and following
 ├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
 ├── downloader.py   # media downloads: asyncio queue of workers, aiofiles
 ├── parser.py       # GraphQL answers -> Tweet / User / Media

@@ -35,10 +35,14 @@ from x_cli.search import search
 from x_cli.search import search_lists
 from x_cli.search import search_users
 from x_cli.transaction import OndemandCache
+from x_cli.users import Relation
 from x_cli.users import Tab
+from x_cli.users import followers
+from x_cli.users import following
 from x_cli.users import get_user
 from x_cli.users import resolve_user
 from x_cli.users import user_media
+from x_cli.users import user_relations
 from x_cli.users import user_tweets
 
 __version__ = version("x-cli")
@@ -61,6 +65,7 @@ __all__ = [
     "Product",
     "ProxyPool",
     "RateLimitError",
+    "Relation",
     "Rotation",
     "Settings",
     "Tab",
@@ -71,6 +76,8 @@ __all__ = [
     "XError",
     "__version__",
     "folder_name",
+    "followers",
+    "following",
     "get_user",
     "jobs_for",
     "jobs_from",
@@ -83,6 +90,7 @@ __all__ = [
     "search_lists",
     "search_users",
     "user_media",
+    "user_relations",
     "user_tweets",
     "with_media",
 ]
