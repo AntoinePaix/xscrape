@@ -1,0 +1,21 @@
+{
+ "threaded_conversation_with_injections_v2": {
+  "instructions": [
+   {
+    "type": "TimelineAddEntries",
+    "entries": [
+     {
+      "entryId": "cursor-bottom-0",
+      "sortIndex": "0",
+      "content": {
+       "__typename": "TimelineTimelineCursor",
+       "entryType": "TimelineTimelineCursor",
+       "cursorType": "Bottom",
+       "value": "CONV-4"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -59,12 +59,15 @@ def test_version():
 def test_help_lists_commands():
     result = runner.invoke(app, ["-h"])
     assert result.exit_code == 0
-    for command in ("search", "user", "tweets", "followers", "following", "download", "cache", "raw", "config"):
+    commands = ("search", "user", "tweets", "followers", "following", "tweet", "replies", "list-tweets", "download")
+    for command in (*commands, "cache", "raw", "config"):
         assert command in plain_output(result)
 
 
 @pytest.mark.parametrize(
-    "command", [["raw"], ["search"], ["user"], ["tweets"], ["followers"], ["following"], ["download"]]
+    "command",
+    [[name] for name in ("raw", "search", "user", "tweets", "followers", "following", "tweet", "replies")]
+    + [["list-tweets"], ["download"]],
 )
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
@@ -307,8 +310,8 @@ def test_download_from_a_search(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        ([], "give a USERNAME or --search"),
-        (["user1", "--search", "x"], "give a USERNAME or --search"),
+        ([], "give one of USERNAME, --search"),
+        (["user1", "--search", "x"], "give one of USERNAME, --search"),
         (["--search", "x", "-p", "people"], "only top, latest and media"),
     ],
 )
@@ -349,3 +352,77 @@ def test_followers_and_following_commands(monkeypatch, tmp_path):
     result = runner.invoke(app, ["cache", "users", "-o", "users.jsonl"])
     usernames = {json.loads(line)["username"] for line in (tmp_path / "users.jsonl").read_text().splitlines()}
     assert usernames == {"user1", "user2"}  # the listed accounts are cached
+
+
+def test_tweet_replies_and_list_commands(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+
+    def load(name):
+        return json.loads((fixtures / f"{name}.json").read_text())
+
+    pages = {
+        "TweetDetail": [load(f"tweet_detail_page{n}") for n in (1, 2, 3)],
+        "ListLatestTweetsTimeline": [load("list_tweets_page1"), load("list_tweets_page2")],
+    }
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append((operation.name, variables.get("rankingMode")))
+        if operation.name == "TweetResultByRestId":
+            return load("tweet_result")
+        return pages[operation.name][0 if not variables.get("cursor") else int(variables["cursor"][-1]) - 1]
+
+    class Body:
+        def __init__(self):
+            self.status_code = 200
+            self.headers = {}
+
+        async def aiter_content(self):
+            yield b"data"
+
+    @asynccontextmanager
+    async def stream(self, url):
+        yield Body()
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    monkeypatch.setattr(cli.XClient, "stream", stream)
+
+    result = runner.invoke(app, ["tweet", "https://x.com/user1/status/4001", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert json.loads(result.stdout)["id"] == "4001"
+
+    result = runner.invoke(app, ["replies", "4001", "--sort", "likes", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [json.loads(line)["id"] for line in result.stdout.splitlines()] == ["4002", "4003", "4004", "4005"]
+    assert ("TweetDetail", "Likes") in calls
+
+    result = runner.invoke(app, ["list-tweets", "https://x.com/i/lists/77", "-n", "2", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [json.loads(line)["id"] for line in result.stdout.splitlines()] == ["5001", "5002"]
+
+    result = runner.invoke(app, ["download", "--list", "77", "-d", "out", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [p.name for p in (tmp_path / "out" / "list" / "77").iterdir()] == ["20261123_5001_1.jpg"]  # media only
+
+    result = runner.invoke(app, ["download", "--tweet", "https://x.com/user1/status/4001", "-d", "out", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [p.name for p in (tmp_path / "out" / "user1").iterdir()] == ["20261123_4001_1.jpg"]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["tweet", "https://x.com/NASA"], "not a tweet id or URL"),
+        (["replies", "nope"], "not a tweet id or URL"),
+        (["list-tweets", "nasa"], "not a list id or URL"),
+        (["download", "--list", "nasa"], "not a list id or URL"),
+        (["download", "NASA", "--tweet", "1"], "give one of USERNAME"),
+    ],
+)
+def test_bad_tweet_and_list_references(args, message):
+    result = runner.invoke(app, args)
+    assert result.exit_code == 2 and message in " ".join(plain_output(result).replace("│", " ").split())

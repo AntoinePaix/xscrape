@@ -100,3 +100,20 @@ def test_live_following():
     accounts = asyncio.run(go())
     assert len({u.id for u in accounts}) == 80  # more than one page
     assert all(u.username for u in accounts)
+
+
+def test_live_tweet_and_replies():
+    from x_cli.tweets import get_tweet
+    from x_cli.tweets import tweet_replies
+
+    nasa_tweet = "https://x.com/NASA/status/2124903027370774900"
+
+    async def go():
+        async with XClient(_settings()) as client:
+            tweet = await get_tweet(client, nasa_tweet)
+            replies = [reply async for reply in tweet_replies(client, nasa_tweet, sort="Recency", limit=10)]
+            return tweet, replies
+
+    tweet, replies = asyncio.run(go())
+    assert tweet.author.username == "NASA" and tweet.media
+    assert replies and all(int(r.id) > int(tweet.id) for r in replies)

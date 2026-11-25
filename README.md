@@ -19,7 +19,7 @@ app, with the session of your browser.
 Requires Python 3.11 or later.
 
 > **Status:** search (tweets, people, lists), profiles, the tabs of a profile (posts, replies, reposts, media),
-> followers and following, and media downloads work. Tweet details (with the replies to a tweet) come next, from captured requests.
+> followers and following, single tweets and their replies, the tweets of a list, and media downloads work.
 
 ## Installation
 
@@ -86,8 +86,13 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
 | `x-cli followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
 | `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
+| `x-cli tweet TWEET [-o FILE]` | Show one tweet (id or URL) as JSON |
+| `x-cli replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
+| `x-cli list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
 | `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
+| `x-cli download --list LIST [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of the tweets of a list |
+| `x-cli download --tweet TWEET [-d DIR]` | Download the photos, videos and GIFs of one tweet |
 | `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
 | `x-cli cache stats` / `clear [-y]` | Cache location, number of users and age of the saved `ondemand.s` / empty the cache |
 | `x-cli raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
@@ -104,6 +109,9 @@ x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an accoun
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
 x-cli following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
 x-cli followers NASA --verified -n 200                     # its followers with a verified account
+x-cli tweet https://x.com/NASA/status/2124903027370774900 # one tweet
+x-cli replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
+x-cli list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
 x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
 x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
 x-cli download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
@@ -138,10 +146,13 @@ Options specific to x-cli:
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
-| `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`: maximum number of results; `download`: of tweets with media (default: all) |
+| `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
 | `--verified` | | `followers`: only the followers with a verified account (`BlueVerifiedFollowers`) |
+| `--sort` | `relevance` | `replies`: order of the replies, `relevance` (x.com's choice), `recent` or `likes` |
+| `-l`, `--list` | | `download`: download from the tweets of this list (id or URL) |
+| `--tweet` | | `download`: download the files of this one tweet (id or URL) |
 | `-t`, `--tab` | `posts` | `tweets`, `download`: tab of the profile, `posts`, `replies`, `reposts` or `media` |
-| `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/`, or `DIR/search/QUERY/` |
+| `-d`, `--dir` | `downloads` | `download`: root folder; the files go to `DIR/USERNAME/`, `DIR/search/QUERY/` or `DIR/list/LIST_ID/` |
 | `-c`, `--concurrency` | `4` | `download`: files downloaded at the same time |
 | `--overwrite` | | `download`: download again the files that exist (they are skipped otherwise) |
 | `-s`, `--search` | | `download`: download from the results of this search instead of an account; `cache users`: only the users whose username or name contains this |
@@ -200,12 +211,24 @@ or `BlueVerifiedFollowers` with `--verified`) or the accounts it follows (`Follo
 accounts per page; suspended accounts are left out, so a list can be a little shorter than the count of the profile.
 The lists of a protected account are only visible to its followers.
 
+`tweet` prints one `Tweet` (`TweetResultByRestId`). `replies` prints the replies to a tweet as the page of the tweet
+shows them (`TweetDetail`): each reply, followed by the answers to it, in the order of `--sort`; the tweet itself,
+and the tweets it answers when it is a reply, are left out. `list-tweets` prints the tweets of the members of a list,
+newest first, with the tweets they answer in context (`ListLatestTweetsTimeline`); a private list is only visible to
+its owner and followers. `TWEET` is an id or a URL (`https://x.com/NASA/status/2124903027370774900`), `LIST` an id
+or a URL (`https://x.com/i/lists/<id>`). A deleted or hidden tweet, and a list that x.com does not show, are an error
+(exit code `1`).
+
+`ListSearchTimeline` (the search box of the Lists page) is built in too, for `raw`; it gives the same lists as
+`search -p lists`.
+
 ### Downloads
 
 `download` takes the tweets of a profile tab (`posts` by default: the pinned tweet, then the account's tweets and
-threads, without retweets), or of a search with `--search` (the `media` tab of the search page by default, `-p top`
-or `-p latest` otherwise), and downloads every photo (original size), video (best MP4) and GIF (as MP4) of the tweets
-that have some. The files of an account go to `DIR/USERNAME/`, those of a search to `DIR/search/QUERY/`,
+threads, without retweets), of a search with `--search` (the `media` tab of the search page by default, `-p top` or
+`-p latest` otherwise), of a list with `--list`, or one tweet with `--tweet`, and downloads every photo (original size), video (best MP4) and GIF (as MP4) of the tweets
+that have some. The files of an account, and of one tweet, go to `DIR/USERNAME/`, those of a list to `DIR/list/LIST_ID/`, those of a
+search to `DIR/search/QUERY/`,
 where `QUERY` is the query with its spaces and punctuation turned into `_` (`from:NASA filter:media` gives
 `from_NASA_filter_media`). They are named `<date>_<tweet id>_<n>.<ext>`, e.g.
 `20261123_2124903027370774900_1.mp4`; the tweet is `https://x.com/i/status/<tweet id>`. `-n` counts tweets with
@@ -227,6 +250,8 @@ x-cli download NASA -t media                               # its media tab inste
 x-cli download --search "from:NASA filter:videos" -n 20    # 20 search results with videos
 x-cli download -s "eclipse filter:images" -p top -d ~/x   # top results -> ~/x/search/eclipse_filter_images/
 x-cli download -s "from:NASA" -p latest -n 100 --overwrite # download again what already exists
+x-cli download --tweet https://x.com/NASA/status/2124903027370774900   # one tweet -> downloads/NASA/
+x-cli download --list https://x.com/i/lists/<id> -n 50     # 50 tweets of a list -> downloads/list/<id>/
 ```
 
 ### Cache
@@ -275,7 +300,9 @@ asyncio.run(main())
 
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
 tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client,
-"NASA")` for its accounts, and `await get_user(client, "NASA")` returns a profile. With a cache:
+"NASA")` for its accounts, `tweet_replies(client, tweet, sort="Recency")` for the replies to a tweet and
+`list_tweets(client, list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile and `await
+get_tweet(client, tweet)` a tweet. With a cache:
 
 ```python
 from x_cli import Cache
@@ -390,12 +417,15 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
-├── cli.py          # command line (typer): search, user, tweets, followers, following, download, cache, raw, config
+├── cli.py          # command line (typer): search, user, tweets, followers, following, tweet, replies, list-tweets,
+│                   #   download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
 ├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
 ├── users.py        # profiles, the tabs of a profile, followers and following
+├── tweets.py       # one tweet, the replies to a tweet
+├── lists.py        # the tweets of a list
 ├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
 ├── downloader.py   # media downloads: asyncio queue of workers, aiofiles
 ├── parser.py       # GraphQL answers -> Tweet / User / Media

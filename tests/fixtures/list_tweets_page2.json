@@ -1,0 +1,35 @@
+{
+ "list": {
+  "tweets_timeline": {
+   "timeline": {
+    "instructions": [
+     {
+      "type": "TimelineAddEntries",
+      "entries": [
+       {
+        "entryId": "cursor-top-0",
+        "sortIndex": "0",
+        "content": {
+         "__typename": "TimelineTimelineCursor",
+         "entryType": "TimelineTimelineCursor",
+         "cursorType": "Top",
+         "value": "L-TOP"
+        }
+       },
+       {
+        "entryId": "cursor-bottom-0",
+        "sortIndex": "0",
+        "content": {
+         "__typename": "TimelineTimelineCursor",
+         "entryType": "TimelineTimelineCursor",
+         "cursorType": "Bottom",
+         "value": "LIST-3"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

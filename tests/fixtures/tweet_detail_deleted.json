@@ -1,0 +1,42 @@
+{
+ "threaded_conversation_with_injections_v2": {
+  "instructions": [
+   {
+    "type": "TimelineAddEntries",
+    "entries": [
+     {
+      "entryId": "tweet-4009",
+      "sortIndex": "1",
+      "content": {
+       "__typename": "TimelineTimelineItem",
+       "itemContent": {
+        "__typename": "TimelineTweet",
+        "itemType": "TimelineTweet",
+        "tweet_results": {
+         "result": {
+          "__typename": "TweetTombstone",
+          "tombstone": {
+           "text": {
+            "text": "This Post was deleted by the Post author."
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "entryId": "cursor-bottom-0",
+      "sortIndex": "0",
+      "content": {
+       "__typename": "TimelineTimelineCursor",
+       "entryType": "TimelineTimelineCursor",
+       "cursorType": "Bottom",
+       "value": "X"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

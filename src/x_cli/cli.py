@@ -1,4 +1,4 @@
-"""Command-line interface: ``x-cli search|user|tweets|followers|following|download|cache|raw|config ...``."""
+"""Command-line interface: ``x-cli search|user|tweets|followers|following|tweet|replies|list-tweets|download|...``."""
 
 from __future__ import annotations
 
@@ -46,6 +46,8 @@ from x_cli.downloader import folder_name
 from x_cli.downloader import jobs_from
 from x_cli.downloader import with_media
 from x_cli.errors import XError
+from x_cli.lists import list_id
+from x_cli.lists import list_tweets
 from x_cli.proxies import ProxyPool
 from x_cli.proxies import Rotation
 from x_cli.proxies import load_proxy_file
@@ -57,6 +59,10 @@ from x_cli.search import search_lists
 from x_cli.search import search_users
 from x_cli.timelines import T
 from x_cli.transaction import OndemandCache
+from x_cli.tweets import ReplySort
+from x_cli.tweets import get_tweet
+from x_cli.tweets import tweet_id
+from x_cli.tweets import tweet_replies
 from x_cli.users import Tab
 from x_cli.users import clean_username
 from x_cli.users import followers
@@ -445,15 +451,134 @@ def following_command(
     _run(net, work)
 
 
+class SortOpt(StrEnum):
+    """--sort of `replies`: the names of ReplySort."""
+
+    relevance = "relevance"
+    recent = "recent"
+    likes = "likes"
+
+
+@app.command("tweet")
+def tweet_command(
+    tweet: Annotated[str, typer.Argument(help="Tweet id or URL (https://x.com/NASA/status/2124903027370774900).")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the tweet to this file (JSON) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Show one tweet as JSON."""
+    _check_ref(tweet_id, tweet, "TWEET")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        found = await get_tweet(client, tweet)
+        await cache.observe(found)
+        text = found.model_dump_json(indent=2, exclude_none=True)
+        if output:
+            output.write_text(text + "\n", encoding="utf-8")
+            log.info("Tweet %s -> %s", found.id, output)
+        else:
+            typer.echo(text)
+
+    _run(net, work)
+
+
+@app.command("replies")
+def replies_command(
+    tweet: Annotated[str, typer.Argument(help="Tweet id or URL.")],
+    sort: Annotated[
+        SortOpt,
+        typer.Option("--sort", case_sensitive=False, help="Order of the replies, as on the page of the tweet."),
+    ] = SortOpt.relevance,
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of replies.")] = 100,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the replies to this file (JSON Lines) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the replies to a tweet (and the answers to them) as JSON Lines."""
+    _check_ref(tweet_id, tweet, "TWEET")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        replies = tweet_replies(client, tweet, sort=ReplySort[sort.value], limit=limit)
+        await _write_lines(_observed(cache, replies), output, "reply")
+
+    _run(net, work)
+
+
+@app.command("list-tweets")
+def list_tweets_command(
+    twitter_list: Annotated[str, typer.Argument(help="List id or URL (https://x.com/i/lists/<id>).")],
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of tweets.")] = 100,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the tweets of a list, newest first, as JSON Lines (find lists with `search -p lists`)."""
+    _check_ref(list_id, twitter_list, "LIST")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, list_tweets(client, twitter_list, limit=limit)), output, "tweet")
+
+    _run(net, work)
+
+
+def _check_ref(parse: Callable[[str], str], value: str, hint: str) -> None:
+    """A usage error (exit code 2) for an id or URL that ``parse`` refuses."""
+    try:
+        parse(value)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint=hint) from exc
+
+
 @app.command("download")
 def download_command(
     username: Annotated[
         str | None,
-        typer.Argument(help="Username, with or without @, or profile URL (or use --search)."),
+        typer.Argument(help="Username, with or without @, or profile URL (or use --search, --list or --tweet)."),
     ] = None,
     query: Annotated[
         str | None,
         typer.Option("--search", "-s", help="Download from the results of this search instead of an account."),
+    ] = None,
+    list_ref: Annotated[
+        str | None,
+        typer.Option("--list", "-l", help="Download from the tweets of this list (id or URL) instead of an account."),
+    ] = None,
+    tweet_ref: Annotated[
+        str | None,
+        typer.Option("--tweet", help="Download the files of this one tweet (id or URL)."),
     ] = None,
     tab: TabOpt = Tab.posts,
     product: Annotated[
@@ -473,7 +598,11 @@ def download_command(
     ] = None,
     directory: Annotated[
         Path,
-        typer.Option("--dir", "-d", help="Download root folder: files go to DIR/USERNAME/ or DIR/search/QUERY/."),
+        typer.Option(
+            "--dir",
+            "-d",
+            help="Download root folder: files go to DIR/USERNAME/, DIR/search/QUERY/ or DIR/list/LIST_ID/.",
+        ),
     ] = Path("downloads"),
     concurrency: Annotated[
         int,
@@ -490,10 +619,19 @@ def download_command(
     verbose: VerboseOpt = 0,
     quiet: QuietOpt = False,
 ) -> None:
-    """Download the photos, videos and GIFs of an account (its posts tab by default) into DIR/USERNAME/, or of the
-    results of a search (--search, its media tab by default) into DIR/search/QUERY/."""
-    if (username is None) == (query is None):
-        raise typer.BadParameter("give a USERNAME or --search QUERY (not both).", param_hint="USERNAME / --search")
+    """Download the photos, videos and GIFs of an account (its posts tab by default) into DIR/USERNAME/, of the results
+    of a search (--search, its media tab by default) into DIR/search/QUERY/, of the tweets of a list (--list) into
+    DIR/list/LIST_ID/, or of one tweet (--tweet) into DIR/USERNAME/."""
+    if sum(x is not None for x in (username, query, list_ref, tweet_ref)) != 1:
+        raise typer.BadParameter(
+            "give one of USERNAME, --search QUERY, --list LIST or --tweet TWEET.",
+            param_hint="USERNAME / --search / --list / --tweet",
+        )
+    try:
+        lid = list_id(list_ref) if list_ref is not None else None
+        tid = tweet_id(tweet_ref) if tweet_ref is not None else None
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--list / --tweet") from exc
     if query is not None and product not in TWEET_PRODUCTS:
         raise typer.BadParameter("only top, latest and media hold tweets.", param_hint="--product")
     net = Network.from_params(locals())
@@ -502,6 +640,14 @@ def download_command(
         if query is not None:
             target = directory / "search" / folder_name(query)
             tweets = _observed(cache, with_media(search(client, query, product=product), limit))
+        elif lid is not None:
+            target = directory / "list" / lid
+            tweets = _observed(cache, with_media(list_tweets(client, lid), limit))
+        elif tid is not None:
+            tweet = await get_tweet(client, tid)
+            source = tweet.retweeted or tweet
+            target = directory / (source.author.username if source.author else "tweets")
+            tweets = _observed(cache, _single(tweet))
         else:
             user = await resolve_user(client, username or "", cache)
             target = directory / user.username
@@ -530,6 +676,10 @@ def download_command(
             raise typer.Exit(1)
 
     _run(net, work)
+
+
+async def _single(item: T) -> AsyncIterator[T]:
+    yield item
 
 
 async def _observed(cache: Cache, items: AsyncIterator[T]) -> AsyncIterator[T]:

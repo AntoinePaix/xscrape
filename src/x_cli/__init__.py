@@ -18,6 +18,7 @@ from x_cli.errors import ConfigError
 from x_cli.errors import NotFoundError
 from x_cli.errors import RateLimitError
 from x_cli.errors import XError
+from x_cli.lists import list_tweets
 from x_cli.models import Media
 from x_cli.models import Tweet
 from x_cli.models import TwitterList
@@ -35,6 +36,9 @@ from x_cli.search import search
 from x_cli.search import search_lists
 from x_cli.search import search_users
 from x_cli.transaction import OndemandCache
+from x_cli.tweets import ReplySort
+from x_cli.tweets import get_tweet
+from x_cli.tweets import tweet_replies
 from x_cli.users import Relation
 from x_cli.users import Tab
 from x_cli.users import followers
@@ -66,6 +70,7 @@ __all__ = [
     "ProxyPool",
     "RateLimitError",
     "Relation",
+    "ReplySort",
     "Rotation",
     "Settings",
     "Tab",
@@ -78,9 +83,11 @@ __all__ = [
     "folder_name",
     "followers",
     "following",
+    "get_tweet",
     "get_user",
     "jobs_for",
     "jobs_from",
+    "list_tweets",
     "parse_list",
     "parse_timeline",
     "parse_tweet",
@@ -89,6 +96,7 @@ __all__ = [
     "search",
     "search_lists",
     "search_users",
+    "tweet_replies",
     "user_media",
     "user_relations",
     "user_tweets",
