@@ -91,6 +91,7 @@ app.add_typer(cache_app, name="cache")
 
 
 class Browser(StrEnum):
+    auto = "auto"  # Chrome, then Firefox
     firefox = "firefox"
     chrome = "chrome"
     chromium = "chromium"
@@ -105,7 +106,10 @@ class Browser(StrEnum):
 # Options shared by every command that talks to x.com.
 BrowserOpt = Annotated[
     Browser,
-    typer.Option("--browser", help="Browser whose x.com cookies are used (when X_CLI_COOKIES is not set)."),
+    typer.Option(
+        "--browser",
+        help="Browser whose x.com cookies are used when X_CLI_COOKIES is not set; auto: Chrome, then Firefox.",
+    ),
 ]
 ProxyOpt = Annotated[
     list[str] | None,
@@ -158,7 +162,7 @@ QuietOpt = Annotated[bool, typer.Option("--quiet", "-q", help="Only show warning
 
 @dataclass
 class Network:
-    browser: str = "firefox"
+    browser: str = "auto"
     proxy: list[str] | None = None
     proxy_file: Path | None = None
     impersonate: str = "chrome"
@@ -246,7 +250,7 @@ def raw(
         Path | None,
         typer.Option("--output", "-o", help="Write the answer to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -295,7 +299,7 @@ def search_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the results to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -343,7 +347,7 @@ def user_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the profile(s) to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -390,7 +394,7 @@ def about_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the result to this file (JSON) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -441,7 +445,7 @@ def tweets_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -480,7 +484,7 @@ def followers_command(
     verified: Annotated[bool, typer.Option("--verified", help="Only the followers with a verified account.")] = False,
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -505,7 +509,7 @@ def following_command(
     username: UsernameArg,
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -544,7 +548,7 @@ def tweet_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweet(s) to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -593,7 +597,7 @@ def replies_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the replies to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -619,7 +623,7 @@ def retweeters_command(
     tweet: Annotated[str, typer.Argument(help="Tweet id or URL.")],
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -647,7 +651,7 @@ def list_tweets_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -759,7 +763,7 @@ def download_command(
         typer.Option("--concurrency", "-c", min=1, max=32, help="Parallel downloads."),
     ] = 4,
     overwrite: Annotated[bool, typer.Option("--overwrite", help="Download again the files that exist.")] = False,
-    browser: BrowserOpt = Browser.firefox,
+    browser: BrowserOpt = Browser.auto,
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -892,7 +896,7 @@ def config_show() -> None:
     if env.get("X_CLI_COOKIES"):
         console.print(f"[bold]Cookies:[/] X_CLI_COOKIES ({', '.join(sorted(parse_cookies(env['X_CLI_COOKIES'])))})")
     else:
-        console.print("[bold]Cookies:[/] read from the browser (--browser)")
+        console.print("[bold]Cookies:[/] read from the browser (--browser; by default Chrome, then Firefox)")
     bearer = "X_CLI_BEARER" if env.get("X_CLI_BEARER") else "read from x.com's main script"
     console.print(f"[bold]Bearer token:[/] {bearer}")
     table = Table(title="GraphQL operations")

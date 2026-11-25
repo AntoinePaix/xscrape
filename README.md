@@ -55,7 +55,8 @@ x-cli needs a logged-in x.com session: the `auth_token` and `ct0` cookies. It ta
 
 1. from `X_CLI_COOKIES`, in the environment or a `.env` file (`$X_CLI_ENV_FILE`, `./.env`, then
    `~/.config/x-cli/.env`);
-2. otherwise from the cookies of your browser (`--browser`, Firefox by default).
+2. otherwise from the cookies of your browser (`--browser`): by default Chrome, then Firefox if Chrome cannot be read
+   or is not logged in to x.com.
 
 The simplest way to fill the `.env` file: in the browser, open the developer tools on x.com, find a request to
 `/i/api/graphql/…` in the Network tab (for example `SearchTimeline` while searching), *Copy as cURL (POSIX)*, save
@@ -73,6 +74,12 @@ x-cli config show                       # where the session comes from, known op
 | `X_CLI_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
 | `X_CLI_ENV_FILE` | Path of a `.env` file to load first |
 | `X_CLI_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/x-cli`) |
+
+The browser cookies are read with [browser-cookie3](https://github.com/borisbabic/browser_cookie3). Chrome and the
+browsers built on it encrypt their cookies: on Linux the key is in the keyring of your session (GNOME Keyring,
+KWallet), which must be unlocked; on Windows, recent Chrome versions cannot be read, and `auto` then falls back to
+Firefox. When `auto` falls back, it says why Chrome was not used. A browser named with `--browser` is the only one
+read. To use the browser after an import, remove the `X_CLI_COOKIES` line from `.env`: it always comes first.
 
 Real environment variables take precedence over the `.env` file. **Never commit `.env` or `*.curl` files**: they
 hold your session. They are listed in `.gitignore`, the pre-commit hooks refuse them, and `pyproject.toml` leaves
@@ -158,7 +165,7 @@ Options specific to x-cli:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
+| `--browser` | `auto` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set: `auto` (Chrome, then Firefox), `chrome`, `firefox`, `chromium`, `brave`, `edge`, `opera`, `vivaldi`, `librewolf` or `safari` |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
 | `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `retweeters`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
@@ -340,7 +347,7 @@ from x_cli import search
 
 
 async def main():
-    async with XClient(Settings.load("firefox")) as client:
+    async with XClient(Settings.load()) as client:  # X_CLI_COOKIES, else Chrome, then Firefox
         async for tweet in search(client, "python lang:en", product="Latest", limit=50):
             print(tweet.created_at, tweet.author.username, tweet.text[:80])
 

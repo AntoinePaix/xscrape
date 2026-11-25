@@ -1,11 +1,13 @@
 """Settings: the x.com session (cookies, bearer token), from ``.env`` files, the environment or a browser.
 
 Lookup order for the ``.env`` file: ``$X_CLI_ENV_FILE``, ``./.env``, ``~/.config/x-cli/.env``.
-Real environment variables always win. Without ``X_CLI_COOKIES``, the cookies are read from a browser.
+Real environment variables always win. Without ``X_CLI_COOKIES``, the cookies are read from a browser: Chrome,
+then Firefox by default (``auto``).
 """
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from dataclasses import field
@@ -13,9 +15,12 @@ from pathlib import Path
 
 from x_cli.errors import ConfigError
 
+log = logging.getLogger(__name__)
+
 CONFIG_DIR = Path.home() / ".config" / "x-cli"
 CACHE_DIR = Path.home() / ".cache" / "x-cli"  # the SQLite cache of users; $X_CLI_CACHE_DIR overrides it
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "librewolf", "safari")
+AUTO_BROWSERS = ("chrome", "firefox")  # tried in this order by browser="auto"
 REQUIRED_COOKIES = ("auth_token", "ct0")  # session, and the CSRF token echoed in x-csrf-token
 
 
@@ -76,6 +81,33 @@ def browser_cookies(browser: str) -> dict[str, str]:
     return {c.name: c.value for c in jar if c.value is not None}
 
 
+def session_cookies(browser: str = "auto") -> tuple[dict[str, str], str]:
+    """The x.com cookies of ``browser``, and the name of the browser they come from.
+
+    ``auto`` tries Chrome, then Firefox: the first one logged in to x.com (with ``auth_token`` and ``ct0``) wins.
+    """
+    if browser != "auto":
+        return browser_cookies(browser), browser
+    problems = []
+    for name in AUTO_BROWSERS:
+        try:
+            cookies = browser_cookies(name)
+        except ConfigError as exc:
+            problems.append(str(exc))
+            continue
+        if all(cookies.get(cookie) for cookie in REQUIRED_COOKIES):
+            if problems:
+                log.info("%s; using the x.com session of %s.", "; ".join(problems), name)
+            else:
+                log.debug("x.com session read from %s", name)
+            return cookies, name
+        problems.append(f"{name} is not logged in to x.com")
+    raise ConfigError(
+        f"No x.com session in Chrome or Firefox ({'; '.join(problems)}). Log in to x.com in one of them, choose "
+        "another browser with --browser, or run `x-cli config import-curl FILE` with a request copied from it.",
+    )
+
+
 @dataclass(frozen=True)
 class Settings:
     cookies: dict[str, str] = field(default_factory=dict)
@@ -87,12 +119,13 @@ class Settings:
         return self.cookies.get("ct0", "")
 
     @classmethod
-    def load(cls, browser: str = "firefox") -> Settings:
+    def load(cls, browser: str = "auto") -> Settings:
+        """The session: ``X_CLI_COOKIES`` if set, else the cookies of ``browser`` (``auto``: Chrome, then Firefox)."""
         env = load_env()
         if env.get("X_CLI_COOKIES"):
             cookies, source = parse_cookies(env["X_CLI_COOKIES"]), "X_CLI_COOKIES"
         else:
-            cookies, source = browser_cookies(browser), browser
+            cookies, source = session_cookies(browser)
         missing = [name for name in REQUIRED_COOKIES if not cookies.get(name)]
         if missing:
             raise ConfigError(

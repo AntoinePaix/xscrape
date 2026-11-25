@@ -525,3 +525,17 @@ def test_retweeters_command(monkeypatch, tmp_path):
     assert [r["username"] for r in rows] == ["user1", "user2"] and "2 account(s)" in plain_output(result)
     result = runner.invoke(app, ["retweeters", "nope"])
     assert result.exit_code == 2
+
+
+def test_browser_defaults_to_auto(monkeypatch):
+    seen = []
+
+    def load(browser="auto"):
+        seen.append(browser)
+        raise cli.XError("stop here")
+
+    monkeypatch.setattr(cli.Settings, "load", staticmethod(load))
+    operations.save(Operation("SearchTimeline", "Q1"))
+    runner.invoke(app, ["raw", "SearchTimeline"])
+    runner.invoke(app, ["raw", "SearchTimeline", "--browser", "firefox"])
+    assert seen == ["auto", "firefox"]

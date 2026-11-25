@@ -1,6 +1,7 @@
 """Live smoke tests against x.com, deselected by default: run them with `pytest -m live`.
 
-They use your session (X_CLI_COOKIES, or the cookies of Firefox / of the browser named by `X_CLI_BROWSER`) and the
+They use your session (X_CLI_COOKIES, or the cookies of Chrome then Firefox / of the browser named by
+`X_CLI_BROWSER`) and the
 operations imported with `x-cli config import-curl`, and are skipped without them.
 """
 
@@ -27,7 +28,7 @@ def isolated():
 
 def _settings() -> Settings:
     try:
-        return Settings.load(os.environ.get("X_CLI_BROWSER", "firefox"))
+        return Settings.load(os.environ.get("X_CLI_BROWSER", "auto"))
     except ConfigError as exc:
         pytest.skip(str(exc))
 
