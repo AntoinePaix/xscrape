@@ -13,8 +13,10 @@ from x_cli.client import BASE
 from x_cli.client import XClient
 from x_cli.downloader import with_media
 from x_cli.errors import NotFoundError
+from x_cli.models import AccountAbout
 from x_cli.models import Tweet
 from x_cli.models import User
+from x_cli.parser import parse_about
 from x_cli.parser import parse_user
 from x_cli.timelines import dig
 from x_cli.timelines import paginate
@@ -64,6 +66,21 @@ async def get_user(client: XClient, username: str) -> User:
         reason = (result or {}).get("reason") or (result or {}).get("message") or "does not exist"
         raise NotFoundError(f"@{username}: {reason}.")
     return user
+
+
+async def get_about(client: XClient, username: str) -> AccountAbout:
+    """The "About this account" panel of ``@username``: country, creation source, username changes, verification."""
+    username = clean_username(username)
+    operation = operations.get("AboutAccountQuery")
+    data = await client.graphql(
+        operation, {**operation.variables, "screenName": username}, referer=f"{BASE}/{username}/about"
+    )
+    result = dig(data, "user_result_by_screen_name", "result")
+    about = parse_about(result)
+    if about is None:
+        reason = (result or {}).get("reason") or (result or {}).get("message") or "does not exist"
+        raise NotFoundError(f"@{username}: {reason}.")
+    return about
 
 
 async def resolve_user(client: XClient, username: str, cache: Cache | None = None) -> User:

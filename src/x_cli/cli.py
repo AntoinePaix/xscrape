@@ -1,4 +1,4 @@
-"""Command-line interface: ``x-cli search|user|tweets|followers|following|tweet|replies|list-tweets|download|...``."""
+"""Command-line interface: ``x-cli search|user|about|tweets|followers|tweet|replies|list-tweets|download|...``."""
 
 from __future__ import annotations
 
@@ -67,6 +67,7 @@ from x_cli.users import Tab
 from x_cli.users import clean_username
 from x_cli.users import followers
 from x_cli.users import following
+from x_cli.users import get_about
 from x_cli.users import get_user
 from x_cli.users import resolve_user
 from x_cli.users import user_media
@@ -343,6 +344,42 @@ def user_command(
         if output:
             output.write_text(text + "\n", encoding="utf-8")
             log.info("@%s -> %s", clean_username(username), output)
+        else:
+            typer.echo(text)
+
+    _run(net, work)
+
+
+@app.command("about")
+def about_command(
+    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the result to this file (JSON) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Show the "About this account" panel of an account as JSON: country, creation source, username changes."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        about = await get_about(client, username)
+        await cache.observe(about.user)
+        data = about.model_dump(mode="json", exclude_none=True)
+        # this answer has no bio nor location: leave them out rather than show them empty
+        data["user"] = {key: value for key, value in data["user"].items() if value != ""}
+        text = json.dumps(data, indent=2, ensure_ascii=False)
+        if output:
+            output.write_text(text + "\n", encoding="utf-8")
+            log.info("@%s -> %s", about.user.username, output)
         else:
             typer.echo(text)
 

@@ -204,3 +204,47 @@ def test_relations_resolve_the_username_and_limit():
 
     assert asyncio.run(go()) == ["101"]
     assert [c[0] for c in client.calls] == ["UserByScreenName", "Following"]
+
+
+def test_get_about():
+    from datetime import UTC
+    from datetime import datetime
+
+    from x_cli.users import get_about
+
+    client = FakeClient(fixture("about_account"))
+    about = asyncio.run(get_about(client, "https://x.com/user1"))
+    assert client.calls == [("AboutAccountQuery", {"screenName": "user1"}, "https://x.com/user1/about")]
+    assert (about.user.id, about.user.username, about.user.avatar) == (
+        "101",
+        "user1",
+        "https://pbs.twimg.com/profile_images/1/abc.jpg",
+    )
+    assert (about.country, about.country_accurate, about.location_accurate, about.source, about.affiliate) == (
+        "France",
+        True,
+        False,
+        "Web",
+        "user2",
+    )
+    assert about.username_changes == 2
+    assert about.last_username_change == datetime(2023, 7, 26, 2, 56, 42, 387000, tzinfo=UTC)
+    assert (about.verified_type, about.identity_verified) == ("Business", True)
+    assert about.verified_since == datetime(2020, 9, 13, 12, 26, 40, tzinfo=UTC)
+
+
+def test_get_about_edge_cases():
+    from x_cli.users import get_about
+
+    answer = fixture("about_account")
+    result = answer["user_result_by_screen_name"]["result"]
+    result["verification_info"]["reason"]["verified_since_msec"] = "-156836000000000"  # an override, not a date
+    del result["about_profile"]
+    about = asyncio.run(get_about(FakeClient(answer), "user1"))
+    assert about.verified_since is None and about.country is None and about.username_changes is None
+
+    suspended = {"user_result_by_screen_name": {"result": {"__typename": "UserUnavailable", "reason": "Suspended"}}}
+    with pytest.raises(NotFoundError, match="Suspended"):
+        asyncio.run(get_about(FakeClient(suspended), "ghost"))
+    with pytest.raises(NotFoundError, match="does not exist"):
+        asyncio.run(get_about(FakeClient({"user_result_by_screen_name": {}}), "ghost"))

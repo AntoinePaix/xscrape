@@ -725,6 +725,11 @@ BUILTIN: dict[str, Operation] = {
         },
         variables={"listId": "0", "count": 20},
     ),
+    "AboutAccountQuery": Operation(
+        name="AboutAccountQuery",
+        query_id="TzOG2twZEfhr9KmClvVVqA",  # captured 2026-11-25
+        variables={"screenName": "NASA"},
+    ),
 }
 
 

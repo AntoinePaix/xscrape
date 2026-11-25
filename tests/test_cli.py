@@ -59,15 +59,15 @@ def test_version():
 def test_help_lists_commands():
     result = runner.invoke(app, ["-h"])
     assert result.exit_code == 0
-    commands = ("search", "user", "tweets", "followers", "following", "tweet", "replies", "list-tweets", "download")
-    for command in (*commands, "cache", "raw", "config"):
+    commands = ("search", "user", "about", "tweets", "followers", "following", "tweet", "replies", "list-tweets")
+    for command in (*commands, "download", "cache", "raw", "config"):
         assert command in plain_output(result)
 
 
 @pytest.mark.parametrize(
     "command",
     [[name] for name in ("raw", "search", "user", "tweets", "followers", "following", "tweet", "replies")]
-    + [["list-tweets"], ["download"]],
+    + [["list-tweets"], ["download"], ["about"]],
 )
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
@@ -426,3 +426,29 @@ def test_tweet_replies_and_list_commands(monkeypatch, tmp_path):
 def test_bad_tweet_and_list_references(args, message):
     result = runner.invoke(app, args)
     assert result.exit_code == 2 and message in " ".join(plain_output(result).replace("│", " ").split())
+
+
+def test_about_command(monkeypatch, tmp_path):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    answer = json.loads((Path(__file__).parent / "fixtures" / "about_account.json").read_text())
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        assert operation.name == "AboutAccountQuery"
+        return answer
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    result = runner.invoke(app, ["about", "@user1", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    data = json.loads(result.stdout)
+    assert (data["country"], data["username_changes"], data["last_username_change"]) == (
+        "France",
+        2,
+        "2023-07-26T02:56:42.387000Z",
+    )
+    assert "description" not in data["user"] and "location" not in data["user"]  # not sent: not shown empty
+
+    result = runner.invoke(app, ["about", "user1", "-o", "about.json"])
+    assert result.exit_code == 0 and json.loads((tmp_path / "about.json").read_text())["source"] == "Web"
+    result = runner.invoke(app, ["cache", "users", "-o", "users.jsonl"])
+    assert json.loads((tmp_path / "users.jsonl").read_text())["username"] == "user1"  # cached

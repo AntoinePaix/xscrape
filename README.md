@@ -18,7 +18,7 @@ app, with the session of your browser.
 
 Requires Python 3.11 or later.
 
-> **Status:** search (tweets, people, lists), profiles, the tabs of a profile (posts, replies, reposts, media),
+> **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile (posts, replies, reposts, media),
 > followers and following, single tweets and their replies, the tweets of a list, and media downloads work.
 
 ## Installation
@@ -83,6 +83,7 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | --- | --- |
 | `x-cli search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
 | `x-cli user USERNAME [-o FILE]` | Show the profile of an account as JSON |
+| `x-cli about USERNAME [-o FILE]` | Show the "About this account" panel: country, creation source, username changes |
 | `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
 | `x-cli followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
 | `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
@@ -105,6 +106,7 @@ x-cli search "from:NASA filter:media" -p top -n 50         # x.com's search synt
 x-cli search "data science" -p people -n 40                # accounts
 x-cli search python -p lists                               # lists
 x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
+x-cli about X                                              # country, source, username changes, verified since
 x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
 x-cli following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
@@ -197,7 +199,30 @@ prints the `data` of the GraphQL answer as JSON.
 
 `user` prints one `User`: `id`, `username`, `name`, `description`, `created_at`, `followers`, `following`, `tweets`,
 `verified`, `protected`, `location`, `website` (the real address, not its t.co link), `avatar` (full size) and
-`banner`. `tweets` gives a tab of the profile page, always limited to the account's own tweets:
+`banner`.
+
+`about` prints the "About this account" panel of a profile (`AboutAccountQuery`), with the account under `user`:
+
+```json
+{"user": {"id": "783214", "username": "X", "name": "X", "created_at": "2007-02-20T14:35:54Z", "verified": true, …},
+ "country": "United States", "country_accurate": true, "location_accurate": true, "source": "Web",
+ "username_changes": 2, "last_username_change": "2023-07-26T02:56:42.387000Z", "verified_type": "Business",
+ "verified_since": "2013-03-07T23:57:12.470000Z", "identity_verified": false}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `country` | the country the account is based in, as x.com shows it (missing for some accounts, e.g. NASA) |
+| `country_accurate`, `location_accurate` | x.com's own flags on that country and on the location |
+| `source` | how the account was created or connected: `Web`, `United States App Store`… |
+| `affiliate` | the account it is affiliated with (`@Space_Station` → `NASA`) |
+| `username_changes`, `last_username_change` | how many times the username changed, and when last |
+| `verified_type`, `verified_since`, `identity_verified` | `Government`, `Business` or none; since when; ID verified |
+
+A field x.com does not send for an account is left out. The answer has no bio, location or counts: use `user` for
+those.
+
+`tweets` gives a tab of the profile page, always limited to the account's own tweets:
 
 | Tab | Operation | Content |
 | --- | --- | --- |
@@ -301,8 +326,8 @@ asyncio.run(main())
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
 tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client,
 "NASA")` for its accounts, `tweet_replies(client, tweet, sort="Recency")` for the replies to a tweet and
-`list_tweets(client, list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile and `await
-get_tweet(client, tweet)` a tweet. With a cache:
+`list_tweets(client, list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile, `await
+get_about(client, "NASA")` its "About this account" panel and `await get_tweet(client, tweet)` a tweet. With a cache:
 
 ```python
 from x_cli import Cache
@@ -417,13 +442,13 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
-├── cli.py          # command line (typer): search, user, tweets, followers, following, tweet, replies, list-tweets,
+├── cli.py          # command line (typer): search, user, about, tweets, followers, following, tweet, replies, list-tweets,
 │                   #   download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
 ├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
-├── users.py        # profiles, the tabs of a profile, followers and following
+├── users.py        # profiles, "About this account", the tabs of a profile, followers and following
 ├── tweets.py       # one tweet, the replies to a tweet
 ├── lists.py        # the tweets of a list
 ├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
@@ -433,7 +458,7 @@ src/x_cli/
 ├── operations.py   # GraphQL operations: query ids, feature flags, operations.json
 ├── curl_import.py  # session and operation from a request copied as cURL
 ├── proxies.py      # proxy parsing, rotation and failover
-├── models.py       # Tweet / User / Media
+├── models.py       # Tweet / User / Media / TwitterList / AccountAbout
 └── errors.py       # error classes shown without a traceback
 tests/              # pytest suite (fixtures: made-up answers in x.com's shape), live smoke tests
 ```

@@ -82,3 +82,19 @@ class TwitterList(BaseModel):
     @property
     def url(self) -> str:
         return f"https://x.com/i/lists/{self.id}"
+
+
+class AccountAbout(BaseModel):
+    """The "About this account" panel of a profile: where and how the account was created, its renames."""
+
+    user: User
+    country: str | None = None  # the country the account is based in
+    country_accurate: bool | None = None
+    location_accurate: bool | None = None
+    source: str | None = None  # how it was created or connected: "Web", "United States App Store"...
+    affiliate: str | None = None  # username of the account it is affiliated with
+    username_changes: int | None = None
+    last_username_change: datetime | None = None
+    verified_type: str | None = None  # "Government", "Business"... (None for a plain verified account)
+    verified_since: datetime | None = None
+    identity_verified: bool | None = None

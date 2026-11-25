@@ -19,12 +19,14 @@ from x_cli.errors import NotFoundError
 from x_cli.errors import RateLimitError
 from x_cli.errors import XError
 from x_cli.lists import list_tweets
+from x_cli.models import AccountAbout
 from x_cli.models import Media
 from x_cli.models import Tweet
 from x_cli.models import TwitterList
 from x_cli.models import User
 from x_cli.operations import Operation
 from x_cli.parser import Page
+from x_cli.parser import parse_about
 from x_cli.parser import parse_list
 from x_cli.parser import parse_timeline
 from x_cli.parser import parse_tweet
@@ -43,6 +45,7 @@ from x_cli.users import Relation
 from x_cli.users import Tab
 from x_cli.users import followers
 from x_cli.users import following
+from x_cli.users import get_about
 from x_cli.users import get_user
 from x_cli.users import resolve_user
 from x_cli.users import user_media
@@ -55,6 +58,7 @@ __version__ = version("x-cli")
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
+    "AccountAbout",
     "AuthError",
     "Cache",
     "ConfigError",
@@ -83,11 +87,13 @@ __all__ = [
     "folder_name",
     "followers",
     "following",
+    "get_about",
     "get_tweet",
     "get_user",
     "jobs_for",
     "jobs_from",
     "list_tweets",
+    "parse_about",
     "parse_list",
     "parse_timeline",
     "parse_tweet",

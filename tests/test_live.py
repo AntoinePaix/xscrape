@@ -117,3 +117,15 @@ def test_live_tweet_and_replies():
     tweet, replies = asyncio.run(go())
     assert tweet.author.username == "NASA" and tweet.media
     assert replies and all(int(r.id) > int(tweet.id) for r in replies)
+
+
+def test_live_about():
+    from x_cli.users import get_about
+
+    async def go():
+        async with XClient(_settings()) as client:
+            return await get_about(client, "X")
+
+    about = asyncio.run(go())
+    assert about.user.username == "X" and about.username_changes and about.username_changes >= 1
+    assert about.last_username_change is not None

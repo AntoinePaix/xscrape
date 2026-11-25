@@ -18,6 +18,7 @@ from datetime import UTC
 from datetime import datetime
 from typing import Any
 
+from x_cli.models import AccountAbout
 from x_cli.models import Media
 from x_cli.models import Tweet
 from x_cli.models import TwitterList
@@ -184,6 +185,37 @@ def _website(result: dict[str, Any], legacy: dict[str, Any]) -> str | None:
 def _full_size_avatar(url: str | None) -> str | None:
     # .../0ZxKlEKB_normal.jpg is 48x48; without the suffix it is the uploaded image
     return url.replace("_normal.", ".") if url else None
+
+
+def parse_about(result: dict[str, Any] | None) -> AccountAbout | None:
+    """The "About this account" data of an ``AboutAccountQuery`` user result, or None for an unavailable account."""
+    user = parse_user(result)
+    if user is None or result is None:
+        return None
+    about = result.get("about_profile") or {}
+    changes = about.get("username_changes") or {}
+    reason = (result.get("verification_info") or {}).get("reason") or {}
+    return AccountAbout(
+        user=user,
+        country=about.get("account_based_in"),
+        country_accurate=about.get("created_country_accurate"),
+        location_accurate=about.get("location_accurate"),
+        source=about.get("source"),
+        affiliate=about.get("affiliate_username"),
+        username_changes=_int(changes.get("count")),
+        last_username_change=_millis(changes.get("last_changed_at_msec")),
+        verified_type=(result.get("verification") or {}).get("verified_type"),
+        verified_since=_millis(reason.get("verified_since_msec")),
+        identity_verified=(result.get("verification_info") or {}).get("is_identity_verified"),
+    )
+
+
+def _millis(value: Any) -> datetime | None:
+    """A date from milliseconds since the epoch (a string or a number); None for a missing or negative value."""
+    millis = _int(value)
+    if millis is None or millis < 0:  # some accounts carry an override far in the past
+        return None
+    return datetime.fromtimestamp(millis / 1000, UTC)
 
 
 def parse_list(result: dict[str, Any] | None) -> TwitterList | None:
