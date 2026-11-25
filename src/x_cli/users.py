@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import AsyncIterator
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -260,3 +261,48 @@ def following(
 ) -> AsyncIterator[User]:
     """Yield the accounts an account follows, most recently followed first."""
     return user_relations(client, user, Relation.following, limit=limit, cache=cache)
+
+
+BATCH_SIZE = 100  # accounts per UsersByRestIds / UsersByScreenNames request
+
+
+async def get_users(
+    client: XClient,
+    users: Iterable[str],
+    *,
+    batch_size: int = BATCH_SIZE,
+) -> AsyncIterator[tuple[str, User | None]]:
+    """Yield ``(username or id as given, User or None)`` for many accounts, ``batch_size`` per request.
+
+    Usernames go to ``UsersByScreenNames``, user ids (``id:…``, ``https://x.com/i/user/…``) to ``UsersByRestIds``:
+    at most two requests per batch instead of one per account. The accounts come in the order given, each once;
+    None is an account that does not exist or is suspended.
+    """
+    refs = list(dict.fromkeys(user.strip() for user in users if user.strip()))
+    by_name = operations.get("UsersByScreenNames")
+    by_id = operations.get("UsersByRestIds")
+    for start in range(0, len(refs), max(1, batch_size)):
+        batch = refs[start : start + batch_size]
+        ids = {ref: uid for ref in batch if (uid := user_id_of(ref)) is not None}
+        names = {ref: clean_username(ref) for ref in batch if ref not in ids}
+        found: dict[str, User | None] = {}
+        if names:
+            data = await client.graphql(
+                by_name, {**by_name.variables, "screen_names": list(names.values())}, referer=f"{BASE}/home"
+            )
+            found.update(_match(list(names), data.get("users") or []))
+        if ids:
+            data = await client.graphql(
+                by_id, {**by_id.variables, "userIds": list(ids.values())}, referer=f"{BASE}/home"
+            )
+            found.update(_match(list(ids), data.get("users") or []))
+        for ref in batch:
+            yield ref, found.get(ref)
+
+
+def _match(refs: list[str], results: list) -> dict[str, User | None]:
+    """The results of a batch, one per requested ref, in order (x.com answers ``null`` for a missing account)."""
+    return {
+        ref: parse_user((results[index] or {}).get("result")) if index < len(results) else None
+        for index, ref in enumerate(refs)
+    }

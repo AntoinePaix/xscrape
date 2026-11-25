@@ -300,3 +300,38 @@ def test_resolve_by_id_uses_the_cache_and_about_by_id(tmp_path):
     assert about.country == "France"
     assert [c[0] for c in client.calls] == ["UserByRestId", "AboutAccountQuery"]
     assert client.calls[1][1] == {"screenName": "user1"}
+
+
+def test_get_users_mixes_usernames_and_ids_in_order():
+    from x_cli.users import get_users
+
+    profile = fixture("user_by_screen_name")["user"]["result"]
+    other = json.loads(json.dumps(profile))
+    other["rest_id"], other["core"]["screen_name"] = "102", "user2"
+    client = FakeClient(
+        {"users": [{"result": profile}, None]},  # UsersByScreenNames: user1, then a missing account
+        {"users": [{"result": other}]},  # UsersByRestIds: 102
+    )
+
+    async def go():
+        refs = ["@user1", "id:102", "ghost", "@user1"]
+        return [(ref, u.username if u else None) async for ref, u in get_users(client, refs)]
+
+    assert asyncio.run(go()) == [("@user1", "user1"), ("id:102", "user2"), ("ghost", None)]
+    assert [(c[0], c[1]) for c in client.calls] == [
+        ("UsersByScreenNames", {"screen_names": ["user1", "ghost"]}),
+        ("UsersByRestIds", {"userIds": ["102"]}),
+    ]
+
+
+def test_get_users_batches():
+    from x_cli.users import get_users
+
+    profile = fixture("user_by_screen_name")["user"]["result"]
+    client = FakeClient(*[{"users": [{"result": profile}] * 2}] * 2, {"users": [{"result": profile}]})
+
+    async def go():
+        return [ref async for ref, _ in get_users(client, ["a", "b", "c", "d", "e"], batch_size=2)]
+
+    assert asyncio.run(go()) == ["a", "b", "c", "d", "e"]
+    assert [c[1]["screen_names"] for c in client.calls] == [["a", "b"], ["c", "d"], ["e"]]

@@ -40,6 +40,7 @@ from x_cli.search import search_users
 from x_cli.transaction import OndemandCache
 from x_cli.tweets import ReplySort
 from x_cli.tweets import get_tweet
+from x_cli.tweets import get_tweets
 from x_cli.tweets import tweet_replies
 from x_cli.users import Relation
 from x_cli.users import Tab
@@ -47,6 +48,7 @@ from x_cli.users import followers
 from x_cli.users import following
 from x_cli.users import get_about
 from x_cli.users import get_user
+from x_cli.users import get_users
 from x_cli.users import resolve_user
 from x_cli.users import user_id_of
 from x_cli.users import user_media
@@ -90,7 +92,9 @@ __all__ = [
     "following",
     "get_about",
     "get_tweet",
+    "get_tweets",
     "get_user",
+    "get_users",
     "jobs_for",
     "jobs_from",
     "list_tweets",

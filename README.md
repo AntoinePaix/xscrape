@@ -83,12 +83,12 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | Command | Description |
 | --- | --- |
 | `x-cli search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
-| `x-cli user USERNAME [-o FILE]` | Show the profile of an account as JSON |
+| `x-cli user USERNAME... [-i FILE] [-o FILE]` | Show the profile of an account as JSON, of several as JSON Lines |
 | `x-cli about USERNAME [-o FILE]` | Show the "About this account" panel: country, creation source, username changes |
 | `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
 | `x-cli followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
 | `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
-| `x-cli tweet TWEET [-o FILE]` | Show one tweet (id or URL) as JSON |
+| `x-cli tweet TWEET... [-i FILE] [-o FILE]` | Show a tweet (id or URL) as JSON, several as JSON Lines |
 | `x-cli replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
 | `x-cli list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
@@ -108,12 +108,16 @@ x-cli search "data science" -p people -n 40                # accounts
 x-cli search python -p lists                               # lists
 x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
 x-cli user id:11348282                                     # profile by user id (also: https://x.com/i/user/11348282)
+x-cli user NASA X id:11348282 -o accounts.jsonl            # several profiles: one request per 100
+x-cli user -i usernames.txt -o accounts.jsonl              # one username or id per line
 x-cli about X                                              # country, source, username changes, verified since
 x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
 x-cli following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
 x-cli followers NASA --verified -n 200                     # its followers with a verified account
 x-cli tweet https://x.com/NASA/status/2124903027370774900 # one tweet
+x-cli tweet -i tweet_ids.txt -o tweets.jsonl               # many tweets: one request per 100 ids
+jq -r .reply_to tweets.jsonl | grep -v null | x-cli tweet -i - # the tweets they answer, from standard input
 x-cli replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
 x-cli list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
 x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
@@ -157,6 +161,7 @@ Options specific to x-cli:
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
 | `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
 | `--verified` | | `followers`: only the followers with a verified account (`BlueVerifiedFollowers`) |
+| `-i`, `--input` | | `tweet`, `user`: file with one id, URL or username per line (`#` comments ignored), `-` for standard input |
 | `--sort` | `relevance` | `replies`: order of the replies, `relevance` (x.com's choice), `recent` or `likes` |
 | `-l`, `--list` | | `download`: download from the tweets of this list (id or URL) |
 | `--tweet` | | `download`: download the files of this one tweet (id or URL) |
@@ -251,6 +256,15 @@ its owner and followers. `TWEET` is an id or a URL (`https://x.com/NASA/status/2
 or a URL (`https://x.com/i/lists/<id>`). A deleted or hidden tweet, and a list that x.com does not show, are an error
 (exit code `1`).
 
+`tweet` and `user` take several values at once, as arguments or with `-i FILE`, and fetch them 100 per request:
+`TweetResultsByRestIds` for tweets, `UsersByScreenNames` for usernames and `UsersByRestIds` for user ids (a
+mix of usernames and ids costs two requests per 100). x.com answered 250 tweets in one request; 100 keeps the URLs
+short. The results are written as JSON Lines, in the order given, each value once; the values x.com does not return
+(deleted, suspended or hidden) are listed in a warning, and the exit code is then `1`. With a single value and no
+`-i`, the output stays one pretty-printed JSON object. These three operations are not captured from the web app:
+they are declared in its main script (`abs.twimg.com/responsive-web/client-web/main.<hash>.js`, which lists the
+query id and the feature flags of every operation), with the flag values of the captured operations.
+
 `ListSearchTimeline` (the search box of the Lists page) is built in too, for `raw`; it gives the same lists as
 `search -p lists`.
 
@@ -332,9 +346,10 @@ asyncio.run(main())
 ```
 
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
-tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client,
-"NASA")` for its accounts, `tweet_replies(client, tweet, sort="Recency")` for the replies to a tweet and
-`list_tweets(client, list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile, `await
+tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client, "NASA")`
+for its accounts, `tweet_replies(client, tweet, sort="Recency")` for the replies to a tweet and `list_tweets(client,
+list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile, `get_users(client, ["NASA",
+"id:783214"])` and `get_tweets(client, ids)` yield `(value, result or None)` pairs in batches of 100, `await
 get_about(client, "NASA")` its "About this account" panel and `await get_tweet(client, tweet)` a tweet. With a cache:
 
 ```python

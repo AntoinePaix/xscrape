@@ -129,3 +129,18 @@ def test_live_about():
     about = asyncio.run(go())
     assert about.user.username == "X" and about.username_changes and about.username_changes >= 1
     assert about.last_username_change is not None
+
+
+def test_live_batch_lookups():
+    from x_cli.tweets import get_tweets
+    from x_cli.users import get_users
+
+    async def go():
+        async with XClient(_settings()) as client:
+            tweets = [t async for _, t in get_tweets(client, ["2124903027370774900", "1"])]
+            users = [u async for _, u in get_users(client, ["NASA", "id:783214", "this_account_does_not_exist_zz9"])]
+            return tweets, users
+
+    tweets, users = asyncio.run(go())
+    assert tweets[0].author.username == "NASA" and tweets[1] is None
+    assert [u.username if u else None for u in users] == ["NASA", "X", None]

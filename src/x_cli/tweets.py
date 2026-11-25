@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import AsyncIterator
+from collections.abc import Iterable
+from collections.abc import Iterator
 from enum import StrEnum
 
 from x_cli import operations
@@ -94,3 +96,33 @@ def _conversation(data: dict, tid: str) -> dict:
                     reason = dig(result, "tombstone", "text", "text") or (result or {}).get("reason") or "not found"
                     raise NotFoundError(f"Tweet {tid}: {reason}")
     return timeline
+
+
+BATCH_SIZE = 100  # ids per TweetResultsByRestIds request (x.com answered 250 in full; 100 keeps URLs short)
+
+
+async def get_tweets(
+    client: XClient,
+    tweets: Iterable[str],
+    *,
+    batch_size: int = BATCH_SIZE,
+) -> AsyncIterator[tuple[str, Tweet | None]]:
+    """Yield ``(tweet id, Tweet or None)`` for many tweets (ids or URLs), ``batch_size`` per request.
+
+    One request (``TweetResultsByRestIds``) per batch instead of one per tweet. The tweets come in the order given,
+    each id once; None is a tweet that x.com does not return (deleted, hidden, or not visible to this session).
+    A malformed id or URL raises ``ValueError`` before any request.
+    """
+    ids = list(dict.fromkeys(tweet_id(tweet) for tweet in tweets))
+    operation = operations.get("TweetResultsByRestIds")
+    for batch in _batches(ids, batch_size):
+        data = await client.graphql(operation, {**operation.variables, "tweetIds": batch}, referer=f"{BASE}/home")
+        results = data.get("tweetResult") or []
+        for index, tid in enumerate(batch):
+            found = parse_tweet((results[index] or {}).get("result")) if index < len(results) else None
+            yield tid, found
+
+
+def _batches(items: list[str], size: int) -> Iterator[list[str]]:
+    for start in range(0, len(items), max(1, size)):
+        yield items[start : start + size]

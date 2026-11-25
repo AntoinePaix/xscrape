@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sys
 import time
 from collections.abc import AsyncIterator
 from collections.abc import Awaitable
@@ -61,6 +62,7 @@ from x_cli.timelines import T
 from x_cli.transaction import OndemandCache
 from x_cli.tweets import ReplySort
 from x_cli.tweets import get_tweet
+from x_cli.tweets import get_tweets
 from x_cli.tweets import tweet_id
 from x_cli.tweets import tweet_replies
 from x_cli.users import Tab
@@ -68,6 +70,7 @@ from x_cli.users import followers
 from x_cli.users import following
 from x_cli.users import get_about
 from x_cli.users import get_user
+from x_cli.users import get_users
 from x_cli.users import resolve_user
 from x_cli.users import user_media
 from x_cli.users import user_tweets
@@ -316,14 +319,28 @@ def search_command(
     _run(net, work)
 
 
+InputOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--input",
+        "-i",
+        help="File with one value per line (blank lines and # comments ignored); - reads standard input.",
+    ),
+]
+
+
 @app.command("user")
 def user_command(
-    username: Annotated[
-        str, typer.Argument(help="Username (with or without @), profile URL, or user id as id:11348282.")
-    ],
+    usernames: Annotated[
+        list[str] | None,
+        typer.Argument(
+            help="Usernames (with or without @), profile URLs, or user ids as id:11348282.", show_default=False
+        ),
+    ] = None,
+    input_file: InputOpt = None,
     output: Annotated[
         Path | None,
-        typer.Option("--output", "-o", help="Write the profile to this file (JSON) instead of the terminal."),
+        typer.Option("--output", "-o", help="Write the profile(s) to this file instead of the terminal."),
     ] = None,
     browser: BrowserOpt = Browser.firefox,
     proxy: ProxyOpt = None,
@@ -335,8 +352,20 @@ def user_command(
     verbose: VerboseOpt = 0,
     quiet: QuietOpt = False,
 ) -> None:
-    """Show the profile of an account as JSON (always fetched from x.com, and saved in the cache)."""
+    """Show the profile of an account as JSON, or of several accounts as JSON Lines (fetched in batches of 100).
+
+    Profiles are always fetched from x.com, and saved in the cache.
+    """
+    refs = _read_refs(usernames, input_file, "USERNAME")
     net = Network.from_params(locals())
+
+    async def many(client: XClient, cache: Cache) -> None:
+        await _write_found(get_users(client, refs), cache, output, "account")
+
+    if len(refs) > 1 or input_file is not None:
+        _run(net, many)
+        return
+    username = refs[0]
 
     async def work(client: XClient, cache: Cache) -> None:
         user = await get_user(client, username)
@@ -505,10 +534,14 @@ class SortOpt(StrEnum):
 
 @app.command("tweet")
 def tweet_command(
-    tweet: Annotated[str, typer.Argument(help="Tweet id or URL (https://x.com/NASA/status/2124903027370774900).")],
+    tweets: Annotated[
+        list[str] | None,
+        typer.Argument(help="Tweet ids or URLs (https://x.com/NASA/status/2124903027370774900).", show_default=False),
+    ] = None,
+    input_file: InputOpt = None,
     output: Annotated[
         Path | None,
-        typer.Option("--output", "-o", help="Write the tweet to this file (JSON) instead of the terminal."),
+        typer.Option("--output", "-o", help="Write the tweet(s) to this file instead of the terminal."),
     ] = None,
     browser: BrowserOpt = Browser.firefox,
     proxy: ProxyOpt = None,
@@ -520,9 +553,19 @@ def tweet_command(
     verbose: VerboseOpt = 0,
     quiet: QuietOpt = False,
 ) -> None:
-    """Show one tweet as JSON."""
-    _check_ref(tweet_id, tweet, "TWEET")
+    """Show a tweet as JSON, or several tweets as JSON Lines (fetched in batches of 100, one request each)."""
+    refs = _read_refs(tweets, input_file, "TWEET")
+    for ref in refs:
+        _check_ref(tweet_id, ref, "TWEET")
     net = Network.from_params(locals())
+
+    async def many(client: XClient, cache: Cache) -> None:
+        await _write_found(get_tweets(client, refs), cache, output, "tweet")
+
+    if len(refs) > 1 or input_file is not None:
+        _run(net, many)
+        return
+    tweet = refs[0]
 
     async def work(client: XClient, cache: Cache) -> None:
         found = await get_tweet(client, tweet)
@@ -596,6 +639,43 @@ def list_tweets_command(
         await _write_lines(_observed(cache, list_tweets(client, twitter_list, limit=limit)), output, "tweet")
 
     _run(net, work)
+
+
+def _read_refs(values: list[str] | None, input_file: str | None, hint: str) -> list[str]:
+    """The values of the arguments, then those of ``--input`` (one per line); a usage error if there are none."""
+    refs = [value.strip() for value in values or [] if value.strip()]
+    if input_file is not None:
+        try:
+            text = sys.stdin.read() if input_file == "-" else Path(input_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--input") from exc
+        refs += [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    if not refs:
+        raise typer.BadParameter(f"give at least one {hint}, or --input FILE.", param_hint=hint)
+    return refs
+
+
+async def _write_found(
+    results: AsyncIterator[tuple[str, BaseModel | None]],
+    cache: Cache,
+    output: Path | None,
+    kind: str,
+) -> None:
+    """Write the found items as JSON Lines, warn about the missing ones; exit code 1 if any is missing."""
+    missing: list[str] = []
+
+    async def found() -> AsyncIterator[BaseModel]:
+        async for ref, item in results:
+            if item is None:
+                missing.append(ref)
+            else:
+                yield item
+
+    await _write_lines(_observed(cache, found()), output, kind)
+    if missing:
+        shown = ", ".join(missing[:10]) + (f" and {len(missing) - 10} more" if len(missing) > 10 else "")
+        log.warning("%d %s(s) not found (deleted, suspended or not visible): %s", len(missing), kind, shown)
+        raise XError(f"{len(missing)} {kind}(s) not found.")
 
 
 def _check_ref(parse: Callable[[str], str], value: str, hint: str) -> None:

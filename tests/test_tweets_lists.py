@@ -104,3 +104,44 @@ def test_list_tweets():
     assert client.calls[1][1]["cursor"] == "LIST-2"
     with pytest.raises(NotFoundError, match="List 1: not found"):
         asyncio.run(collect(list_tweets(FakeClient(fixture("list_missing")), "1")))
+
+
+def test_get_tweets_in_batches_in_order_with_missing_ones():
+    from x_cli.tweets import get_tweets
+
+    def answer(ids):
+        tweet = fixture("tweet_result")["tweetResult"]["result"]
+        results = []
+        for tid in ids:
+            if tid == "9":
+                results.append(None)  # x.com answers null for a missing tweet
+            else:
+                one = json.loads(json.dumps(tweet))
+                one["rest_id"] = one["legacy"]["id_str"] = tid
+                results.append({"result": one})
+        return {"tweetResult": results}
+
+    client = FakeClient(answer(["1", "2"]), answer(["9", "3"]))
+    refs = ["1", "https://x.com/user1/status/2", "1", "9", "3"]  # 1 twice
+
+    async def go():
+        return [(tid, t.id if t else None) async for tid, t in get_tweets(client, refs, batch_size=2)]
+
+    assert asyncio.run(go()) == [("1", "1"), ("2", "2"), ("9", None), ("3", "3")]
+    assert [(c[0], c[1]["tweetIds"]) for c in client.calls] == [
+        ("TweetResultsByRestIds", ["1", "2"]),
+        ("TweetResultsByRestIds", ["9", "3"]),
+    ]
+
+
+def test_get_tweets_refuses_a_bad_id_before_any_request():
+    from x_cli.tweets import get_tweets
+
+    client = FakeClient()
+
+    async def go():
+        return [x async for x in get_tweets(client, ["1", "nope"])]
+
+    with pytest.raises(ValueError, match="not a tweet"):
+        asyncio.run(go())
+    assert client.calls == []

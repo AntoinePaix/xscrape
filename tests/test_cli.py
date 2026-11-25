@@ -469,3 +469,40 @@ def test_user_by_id(monkeypatch):
     assert result.exit_code == 0, plain_output(result)
     assert json.loads(result.stdout)["username"] == "user1"
     assert calls == [("UserByRestId", {"userId": "101"})]
+
+
+def test_many_tweets_and_users(monkeypatch, tmp_path):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    tweet = json.loads((fixtures / "tweet_result.json").read_text())["tweetResult"]["result"]
+    profile = json.loads((fixtures / "user_by_screen_name.json").read_text())["user"]["result"]
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append(operation.name)
+        if operation.name == "TweetResultsByRestIds":
+            return {"tweetResult": [None if tid == "9" else {"result": tweet} for tid in variables["tweetIds"]]}
+        return {"users": [{"result": profile} for _ in variables["screen_names"]]}
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    (tmp_path / "ids.txt").write_text("# my tweets\n4001\n\nhttps://x.com/user1/status/4001\n")
+    result = runner.invoke(app, ["tweet", "-i", "ids.txt", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert [json.loads(line)["id"] for line in result.stdout.splitlines()] == ["4001"]  # one id, once
+    assert calls == ["TweetResultsByRestIds"]
+
+    result = runner.invoke(app, ["tweet", "4001", "9", "-o", "out.jsonl"])
+    assert result.exit_code == 1  # one is missing
+    assert len((tmp_path / "out.jsonl").read_text().splitlines()) == 1
+    assert "1 tweet(s) not found" in plain_output(result)
+
+    calls.clear()
+    result = runner.invoke(app, ["user", "-i", "-", "-q"], input="user1\n@user1\n")
+    assert result.exit_code == 0, plain_output(result)
+    assert len(result.stdout.splitlines()) == 2 and calls == ["UsersByScreenNames"]
+
+    result = runner.invoke(app, ["tweet"])
+    assert result.exit_code == 2 and "give at least one TWEET" in " ".join(plain_output(result).split())
+    result = runner.invoke(app, ["tweet", "4001", "nope"])
+    assert result.exit_code == 2 and "not a tweet id or URL" in " ".join(plain_output(result).replace("│", " ").split())
