@@ -18,8 +18,9 @@ app, with the session of your browser.
 
 Requires Python 3.11 or later.
 
-> **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile (posts, replies, reposts, media),
-> followers and following, single tweets and their replies, the tweets of a list, and media downloads work.
+> **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile
+> (posts, replies, reposts, media), followers and following, single tweets and their replies, the tweets of a list, and
+> media downloads work.
 
 ## Installation
 
@@ -106,6 +107,7 @@ x-cli search "from:NASA filter:media" -p top -n 50         # x.com's search synt
 x-cli search "data science" -p people -n 40                # accounts
 x-cli search python -p lists                               # lists
 x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
+x-cli user id:11348282                                     # profile by user id (also: https://x.com/i/user/11348282)
 x-cli about X                                              # country, source, username changes, verified since
 x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
 x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
@@ -121,6 +123,11 @@ x-cli download -s "#Artemis since:2026-11-01" -p latest    # every result with m
 x-cli raw SearchTimeline                                   # with the variables of the imported request
 x-cli raw SearchTimeline -V '{"rawQuery":"python","count":20,"querySource":"typed_query","product":"Latest"}' -o search.json
 ```
+
+`USERNAME` is a username (`NASA`, `@NASA`, `https://x.com/NASA`) or a user id, written `id:11348282` or
+`https://x.com/i/user/11348282` (`UserByRestId`), in every command that takes one: `user`, `about`, `tweets`,
+`followers`, `following` and `download`. A bare number is a username: x.com usernames can be all digits. An id keeps
+working after the account changes its username.
 
 From a clone installed with `uv sync`, prefix the commands with `uv run`. The exit code is `1` on an error, `2` on a
 usage error and `130` on Ctrl-C.
@@ -250,18 +257,18 @@ or a URL (`https://x.com/i/lists/<id>`). A deleted or hidden tweet, and a list t
 ### Downloads
 
 `download` takes the tweets of a profile tab (`posts` by default: the pinned tweet, then the account's tweets and
-threads, without retweets), of a search with `--search` (the `media` tab of the search page by default, `-p top` or
-`-p latest` otherwise), of a list with `--list`, or one tweet with `--tweet`, and downloads every photo (original size), video (best MP4) and GIF (as MP4) of the tweets
-that have some. The files of an account, and of one tweet, go to `DIR/USERNAME/`, those of a list to `DIR/list/LIST_ID/`, those of a
-search to `DIR/search/QUERY/`,
-where `QUERY` is the query with its spaces and punctuation turned into `_` (`from:NASA filter:media` gives
-`from_NASA_filter_media`). They are named `<date>_<tweet id>_<n>.<ext>`, e.g.
-`20261123_2124903027370774900_1.mp4`; the tweet is `https://x.com/i/status/<tweet id>`. `-n` counts tweets with
-media, not files (a tweet can hold up to 4 photos) nor the tweets without media, which are passed over. A retweet gives the files of the original tweet. Pages of tweets
-are fetched as the downloads progress (a bounded `asyncio.Queue` between the timeline and `-c` workers); each file
-is written to `NAME.part`, checked against its announced size and renamed, so an interrupted run leaves no
-half-written file under its final name, and the next run skips what is already there. The files are fetched with
-the same browser fingerprint and proxies as the API calls. The exit code is `1` if a file failed.
+threads, without retweets), of a search with `--search` (the `media` tab of the search page by default, `-p top` or `-p
+latest` otherwise), of a list with `--list`, or one tweet with `--tweet`, and downloads every photo (original size),
+video (best MP4) and GIF (as MP4) of the tweets that have some. The files of an account, and of one tweet, go to
+`DIR/USERNAME/`, those of a list to `DIR/list/LIST_ID/`, those of a search to `DIR/search/QUERY/`, where `QUERY` is the
+query with its spaces and punctuation turned into `_` (`from:NASA filter:media` gives `from_NASA_filter_media`). They
+are named `<date>_<tweet id>_<n>.<ext>`, e.g. `20261123_2124903027370774900_1.mp4`; the tweet is
+`https://x.com/i/status/<tweet id>`. `-n` counts tweets with media, not files (a tweet can hold up to 4 photos) nor the
+tweets without media, which are passed over. A retweet gives the files of the original tweet. Pages of tweets are
+fetched as the downloads progress (a bounded `asyncio.Queue` between the timeline and `-c` workers); each file is
+written to `NAME.part`, checked against its announced size and renamed, so an interrupted run leaves no half-written
+file under its final name, and the next run skips what is already there. The files are fetched with the same browser
+fingerprint and proxies as the API calls. The exit code is `1` if a file failed.
 
 x.com sends an empty media tab for the accounts it marks as sensitive (their profile opens with a "may include
 sensitive content" warning); `-t media` then takes the media of the posts tab instead, with a warning. The default
@@ -287,9 +294,10 @@ owners and profiles. The `users`
 table has the columns of `User` (`user_id`, `username`, `name`, `followers`…) plus `first_seen` and `last_seen`; a
 value that a sighting does not give never erases a known one.
 
-`tweets`, `followers`, `following` and `download` look the username up in the cache first, and only call `UserByScreenName` for an account
-never seen. `user` always fetches the profile (and updates the cache). An account that changed its username is found
-under its new name once seen again; if an old name points to the wrong account, run `x-cli cache clear`.
+`tweets`, `followers`, `following` and `download` look the username (or the user id) up in the cache first, and
+only call `UserByScreenName` (or `UserByRestId`) for an account never seen. `user` always fetches the profile (and
+updates the cache). An account that changed its username is found under its new name once seen again, and always
+by its id; if an old name points to the wrong account, run `x-cli cache clear`.
 
 The same folder keeps x.com's `ondemand.s` script, needed for the transaction ids (see
 [How it works](#how-it-works)), in `ondemand/`. A run reuses the saved copy for 24 hours, then downloads it again;
@@ -358,12 +366,12 @@ async with XClient(Settings.load()) as client:
     print(f"{stats.downloaded} files, {stats.bytes / 1e6:.1f} MB, {len(stats.failed)} failed")
 ```
 
-`XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`,
-`parse_tweet`, `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`,
-`timeout`, `retries`, `proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language`,
-`transaction_ids` and `ondemand_cache` (an `OndemandCache(directory, max_age=86400)`, as the commands use with
-`x_cli.config.ondemand_dir()`; without it, the script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`, `NotFoundError`,
-`RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
+`XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`, `parse_tweet`,
+`parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`, `timeout`, `retries`,
+`proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language`, `transaction_ids` and `ondemand_cache`
+(an `OndemandCache(directory, max_age=86400)`, as the commands use with `x_cli.config.ondemand_dir()`; without it, the
+script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`,
+`NotFoundError`, `RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
 
 ## How it works
 
@@ -442,8 +450,8 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
-├── cli.py          # command line (typer): search, user, about, tweets, followers, following, tweet, replies, list-tweets,
-│                   #   download, cache, raw, config
+├── cli.py          # command line (typer): search, user, about, tweets, followers, following, tweet, replies,
+│                   #   list-tweets, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
 ├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor

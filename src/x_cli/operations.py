@@ -730,6 +730,23 @@ BUILTIN: dict[str, Operation] = {
         query_id="TzOG2twZEfhr9KmClvVVqA",  # captured 2026-11-25
         variables={"screenName": "NASA"},
     ),
+    "UserByRestId": Operation(
+        name="UserByRestId",
+        query_id="mxaYWwt52eAb6OAzYHMVzg",  # captured 2026-11-25
+        features={
+            "hidden_profile_subscriptions_enabled": True,
+            "profile_label_improvements_pcf_label_in_post_enabled": True,
+            "responsive_web_profile_redirect_enabled": True,
+            "rweb_tipjar_consumption_enabled": False,
+            "verified_phone_label_enabled": False,
+            "highlights_tweets_tab_ui_enabled": True,
+            "responsive_web_twitter_article_notes_tab_enabled": True,
+            "subscriptions_feature_can_gift_premium": False,
+            "creator_subscriptions_tweet_preview_api_enabled": True,
+            "responsive_web_graphql_timeline_navigation_enabled": True,
+        },
+        variables={"userId": "11348282"},
+    ),
 }
 
 

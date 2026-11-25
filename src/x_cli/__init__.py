@@ -48,6 +48,7 @@ from x_cli.users import following
 from x_cli.users import get_about
 from x_cli.users import get_user
 from x_cli.users import resolve_user
+from x_cli.users import user_id_of
 from x_cli.users import user_media
 from x_cli.users import user_relations
 from x_cli.users import user_tweets
@@ -103,6 +104,7 @@ __all__ = [
     "search_lists",
     "search_users",
     "tweet_replies",
+    "user_id_of",
     "user_media",
     "user_relations",
     "user_tweets",

@@ -452,3 +452,20 @@ def test_about_command(monkeypatch, tmp_path):
     assert result.exit_code == 0 and json.loads((tmp_path / "about.json").read_text())["source"] == "Web"
     result = runner.invoke(app, ["cache", "users", "-o", "users.jsonl"])
     assert json.loads((tmp_path / "users.jsonl").read_text())["username"] == "user1"  # cached
+
+
+def test_user_by_id(monkeypatch):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    answer = json.loads((Path(__file__).parent / "fixtures" / "user_by_screen_name.json").read_text())
+    calls = []
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        calls.append((operation.name, variables))
+        return answer
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    result = runner.invoke(app, ["user", "id:101", "-q"])
+    assert result.exit_code == 0, plain_output(result)
+    assert json.loads(result.stdout)["username"] == "user1"
+    assert calls == [("UserByRestId", {"userId": "101"})]

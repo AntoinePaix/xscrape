@@ -248,3 +248,55 @@ def test_get_about_edge_cases():
         asyncio.run(get_about(FakeClient(suspended), "ghost"))
     with pytest.raises(NotFoundError, match="does not exist"):
         asyncio.run(get_about(FakeClient({"user_result_by_screen_name": {}}), "ghost"))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("id:11348282", "11348282"),
+        ("ID:11348282", "11348282"),
+        ("https://x.com/i/user/11348282", "11348282"),
+        ("x.com/i/user/11348282/", "11348282"),
+        ("https://twitter.com/i/user/11348282", "11348282"),
+        ("11348282", None),  # a username: they can be all digits
+        ("NASA", None),
+        ("https://x.com/NASA", None),
+        ("id:NASA", None),
+    ],
+)
+def test_user_id_of(value, expected):
+    from x_cli.users import user_id_of
+
+    assert user_id_of(value) == expected
+
+
+def test_get_user_by_id():
+    client = FakeClient(fixture("user_by_screen_name"))  # UserByRestId answers in the same shape
+    user = asyncio.run(get_user(client, "https://x.com/i/user/101"))
+    assert user.username == "user1"
+    assert client.calls == [("UserByRestId", {"userId": "101"}, "https://x.com/i/user/101")]
+    with pytest.raises(NotFoundError, match="User 1: does not exist"):
+        asyncio.run(get_user(FakeClient({"user": {}}), "id:1"))
+
+
+def test_resolve_by_id_uses_the_cache_and_about_by_id(tmp_path):
+    from x_cli.cache import Cache
+    from x_cli.users import get_about
+    from x_cli.users import resolve_user
+
+    async def go():
+        async with Cache(tmp_path / "cache.db") as cache:
+            first = FakeClient(fixture("user_by_screen_name"))
+            a = await resolve_user(first, "id:101", cache)
+            second = FakeClient()  # no answer: it must not be asked
+            b = await resolve_user(second, "id:101", cache)
+            return a, b, first.calls, second.calls
+
+    a, b, first, second = asyncio.run(go())
+    assert a.username == b.username == "user1" and len(first) == 1 and second == []
+
+    client = FakeClient(fixture("user_by_screen_name"), fixture("about_account"))
+    about = asyncio.run(get_about(client, "id:101"))
+    assert about.country == "France"
+    assert [c[0] for c in client.calls] == ["UserByRestId", "AboutAccountQuery"]
+    assert client.calls[1][1] == {"screenName": "user1"}

@@ -162,6 +162,13 @@ class Cache:
             row = await cursor.fetchone()
         return from_row(dict(row)) if row else None
 
+    async def find_user_by_id(self, user_id: str) -> User | None:
+        """The account with this id, or None."""
+        await self.flush()
+        async with self.db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)) as cursor:
+            row = await cursor.fetchone()
+        return from_row(dict(row)) if row else None
+
     async def rows(self, search: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
         """Rows of ``users``, most recently seen first; ``search`` filters on (part of) the username or the name."""
         await self.flush()

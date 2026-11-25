@@ -4,6 +4,7 @@ following."""
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -46,6 +47,18 @@ OPERATION = {
 PATH = {Tab.posts: "", Tab.replies: "/with_replies", Tab.reposts: "/reposts", Tab.media: "/media"}
 
 
+USER_ID = re.compile(r"^(?:id:|(?:https?://)?(?:www\.)?(?:x|twitter)\.com/i/user/)(\d+)/?$", re.IGNORECASE)
+
+
+def user_id_of(value: str) -> str | None:
+    """The user id of ``id:11348282`` or ``https://x.com/i/user/11348282``; None for a username.
+
+    A bare number is a username: x.com usernames can be all digits.
+    """
+    match = USER_ID.match(value.strip())
+    return match.group(1) if match else None
+
+
 def clean_username(username: str) -> str:
     """``@NASA``, ``NASA`` and ``https://x.com/NASA`` all give ``NASA``."""
     name = username.strip().rstrip("/")
@@ -55,7 +68,13 @@ def clean_username(username: str) -> str:
 
 
 async def get_user(client: XClient, username: str) -> User:
-    """The profile of ``@username``, from x.com; ``NotFoundError`` if it does not exist or is suspended."""
+    """The profile of an account, from x.com; ``NotFoundError`` if it does not exist or is suspended.
+
+    ``username`` is a username (``NASA``, ``@NASA``, a profile URL) or a user id (``id:11348282``,
+    ``https://x.com/i/user/11348282``).
+    """
+    if (uid := user_id_of(username)) is not None:
+        return await _get_user_by_id(client, uid)
     username = clean_username(username)
     operation = operations.get("UserByScreenName")
     variables = {**operation.variables, "screen_name": username}
@@ -68,8 +87,24 @@ async def get_user(client: XClient, username: str) -> User:
     return user
 
 
+async def _get_user_by_id(client: XClient, uid: str) -> User:
+    operation = operations.get("UserByRestId")
+    data = await client.graphql(operation, {**operation.variables, "userId": uid}, referer=f"{BASE}/i/user/{uid}")
+    result = dig(data, "user", "result")
+    user = parse_user(result)
+    if user is None:
+        reason = (result or {}).get("reason") or (result or {}).get("message") or "does not exist"
+        raise NotFoundError(f"User {uid}: {reason}.")
+    return user
+
+
 async def get_about(client: XClient, username: str) -> AccountAbout:
-    """The "About this account" panel of ``@username``: country, creation source, username changes, verification."""
+    """The "About this account" panel of an account: country, creation source, username changes, verification.
+
+    The panel is looked up by username: a user id (``id:…``) costs one more request, to find it.
+    """
+    if user_id_of(username) is not None:
+        username = (await get_user(client, username)).username
     username = clean_username(username)
     operation = operations.get("AboutAccountQuery")
     data = await client.graphql(
@@ -84,10 +119,12 @@ async def get_about(client: XClient, username: str) -> AccountAbout:
 
 
 async def resolve_user(client: XClient, username: str, cache: Cache | None = None) -> User:
-    """The account of ``username``: from the cache when it was seen before, else from x.com (and then cached)."""
-    username = clean_username(username)
-    if cache and (user := await cache.find_user(username)):
-        return user
+    """The account of a username or user id: from the cache when it was seen before, else from x.com (then cached)."""
+    uid = user_id_of(username)
+    if cache:
+        found = await (cache.find_user_by_id(uid) if uid is not None else cache.find_user(clean_username(username)))
+        if found:
+            return found
     user = await get_user(client, username)
     if cache:
         await cache.observe(user)

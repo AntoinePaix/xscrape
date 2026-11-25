@@ -64,7 +64,6 @@ from x_cli.tweets import get_tweet
 from x_cli.tweets import tweet_id
 from x_cli.tweets import tweet_replies
 from x_cli.users import Tab
-from x_cli.users import clean_username
 from x_cli.users import followers
 from x_cli.users import following
 from x_cli.users import get_about
@@ -319,7 +318,9 @@ def search_command(
 
 @app.command("user")
 def user_command(
-    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    username: Annotated[
+        str, typer.Argument(help="Username (with or without @), profile URL, or user id as id:11348282.")
+    ],
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the profile to this file (JSON) instead of the terminal."),
@@ -343,7 +344,7 @@ def user_command(
         text = user.model_dump_json(indent=2, exclude_none=True)
         if output:
             output.write_text(text + "\n", encoding="utf-8")
-            log.info("@%s -> %s", clean_username(username), output)
+            log.info("@%s -> %s", user.username, output)
         else:
             typer.echo(text)
 
@@ -352,7 +353,9 @@ def user_command(
 
 @app.command("about")
 def about_command(
-    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    username: Annotated[
+        str, typer.Argument(help="Username (with or without @), profile URL, or user id as id:11348282.")
+    ],
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Write the result to this file (JSON) instead of the terminal."),
@@ -399,7 +402,9 @@ TabOpt = Annotated[
 
 @app.command("tweets")
 def tweets_command(
-    username: Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")],
+    username: Annotated[
+        str, typer.Argument(help="Username (with or without @), profile URL, or user id as id:11348282.")
+    ],
     tab: TabOpt = Tab.posts,
     limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of tweets.")] = 100,
     output: Annotated[
@@ -429,7 +434,9 @@ def tweets_command(
     _run(net, work)
 
 
-UsernameArg = Annotated[str, typer.Argument(help="Username, with or without @, or profile URL.")]
+UsernameArg = Annotated[
+    str, typer.Argument(help="Username (with or without @), profile URL, or user id as id:11348282.")
+]
 AccountLimitOpt = Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of accounts.")]
 AccountOutputOpt = Annotated[
     Path | None,
@@ -603,7 +610,7 @@ def _check_ref(parse: Callable[[str], str], value: str, hint: str) -> None:
 def download_command(
     username: Annotated[
         str | None,
-        typer.Argument(help="Username, with or without @, or profile URL (or use --search, --list or --tweet)."),
+        typer.Argument(help="Username, profile URL or id:USER_ID (or use --search, --list or --tweet)."),
     ] = None,
     query: Annotated[
         str | None,
