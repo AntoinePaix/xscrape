@@ -1,0 +1,33 @@
+{
+ "retweeters_timeline": {
+  "timeline": {
+   "instructions": [
+    {
+     "type": "TimelineAddEntries",
+     "entries": [
+      {
+       "entryId": "cursor-bottom-0",
+       "sortIndex": "0",
+       "content": {
+        "__typename": "TimelineTimelineCursor",
+        "entryType": "TimelineTimelineCursor",
+        "cursorType": "Bottom",
+        "value": "REL-3"
+       }
+      },
+      {
+       "entryId": "cursor-top-0",
+       "sortIndex": "0",
+       "content": {
+        "__typename": "TimelineTimelineCursor",
+        "entryType": "TimelineTimelineCursor",
+        "cursorType": "Top",
+        "value": "REL-TOP"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

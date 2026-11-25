@@ -90,6 +90,7 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
 | `x-cli tweet TWEET... [-i FILE] [-o FILE]` | Show a tweet (id or URL) as JSON, several as JSON Lines |
 | `x-cli replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
+| `x-cli retweeters TWEET [-n LIMIT] [-o FILE]` | Print the accounts that retweeted a tweet as JSON Lines |
 | `x-cli list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
 | `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
 | `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
@@ -119,6 +120,7 @@ x-cli tweet https://x.com/NASA/status/2124903027370774900 # one tweet
 x-cli tweet -i tweet_ids.txt -o tweets.jsonl               # many tweets: one request per 100 ids
 jq -r .reply_to tweets.jsonl | grep -v null | x-cli tweet -i - # the tweets they answer, from standard input
 x-cli replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
+x-cli retweeters 2124903027370774900 -n 1000               # the accounts that retweeted it
 x-cli list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
 x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
 x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
@@ -159,7 +161,7 @@ Options specific to x-cli:
 | `--browser` | `firefox` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
-| `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
+| `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `retweeters`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
 | `--verified` | | `followers`: only the followers with a verified account (`BlueVerifiedFollowers`) |
 | `-i`, `--input` | | `tweet`, `user`: file with one id, URL or username per line (`#` comments ignored), `-` for standard input |
 | `--sort` | `relevance` | `replies`: order of the replies, `relevance` (x.com's choice), `recent` or `likes` |
@@ -249,12 +251,13 @@ accounts per page; suspended accounts are left out, so a list can be a little sh
 The lists of a protected account are only visible to its followers.
 
 `tweet` prints one `Tweet` (`TweetResultByRestId`). `replies` prints the replies to a tweet as the page of the tweet
-shows them (`TweetDetail`): each reply, followed by the answers to it, in the order of `--sort`; the tweet itself,
-and the tweets it answers when it is a reply, are left out. `list-tweets` prints the tweets of the members of a list,
-newest first, with the tweets they answer in context (`ListLatestTweetsTimeline`); a private list is only visible to
-its owner and followers. `TWEET` is an id or a URL (`https://x.com/NASA/status/2124903027370774900`), `LIST` an id
-or a URL (`https://x.com/i/lists/<id>`). A deleted or hidden tweet, and a list that x.com does not show, are an error
-(exit code `1`).
+shows them (`TweetDetail`): each reply, followed by the answers to it, in the order of `--sort`; the tweet itself, and
+the tweets it answers when it is a reply, are left out. `list-tweets` prints the tweets of the members of a list, newest
+first, with the tweets they answer in context (`ListLatestTweetsTimeline`); a private list is only visible to its owner
+and followers. `retweeters` prints the accounts that retweeted a tweet, one `User` per line (`Retweeters`): x.com lists
+most of them, not all (893 accounts for a NASA tweet with 1,012 retweets). `TWEET` is an id or a URL
+(`https://x.com/NASA/status/2124903027370774900`), `LIST` an id or a URL (`https://x.com/i/lists/<id>`). A deleted or
+hidden tweet, and a list that x.com does not show, are an error (exit code `1`).
 
 `tweet` and `user` take several values at once, as arguments or with `-i FILE`, and fetch them 100 per request:
 `TweetResultsByRestIds` for tweets, `UsersByScreenNames` for usernames and `UsersByRestIds` for user ids (a
@@ -347,10 +350,11 @@ asyncio.run(main())
 
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
 tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client, "NASA")`
-for its accounts, `tweet_replies(client, tweet, sort="Recency")` for the replies to a tweet and `list_tweets(client,
-list)` for the tweets of a list; `await get_user(client, "NASA")` returns a profile, `get_users(client, ["NASA",
-"id:783214"])` and `get_tweets(client, ids)` yield `(value, result or None)` pairs in batches of 100, `await
-get_about(client, "NASA")` its "About this account" panel and `await get_tweet(client, tweet)` a tweet. With a cache:
+for its accounts, `tweet_replies(client, tweet, sort="Recency")` and `tweet_retweeters(client, tweet)` for the replies
+to a tweet and its retweeters and `list_tweets(client, list)` for the tweets of a list; `await get_user(client, "NASA")`
+returns a profile, `get_users(client, ["NASA", "id:783214"])` and `get_tweets(client, ids)` yield `(value, result or
+None)` pairs in batches of 100, `await get_about(client, "NASA")` its "About this account" panel and `await
+get_tweet(client, tweet)` a tweet. With a cache:
 
 ```python
 from x_cli import Cache
@@ -466,13 +470,13 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
 src/x_cli/
 ├── cli.py          # command line (typer): search, user, about, tweets, followers, following, tweet, replies,
-│                   #   list-tweets, download, cache, raw, config
+│                   #   retweeters, list-tweets, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies
 ├── transaction.py  # x-client-transaction-id header (XClientTransaction library), ondemand.s disk cache
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
 ├── users.py        # profiles, "About this account", the tabs of a profile, followers and following
-├── tweets.py       # one tweet, the replies to a tweet
+├── tweets.py       # tweets by id, the replies to a tweet, its retweeters
 ├── lists.py        # the tweets of a list
 ├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
 ├── downloader.py   # media downloads: asyncio queue of workers, aiofiles

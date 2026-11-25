@@ -13,6 +13,7 @@ from x_cli.client import BASE
 from x_cli.client import XClient
 from x_cli.errors import NotFoundError
 from x_cli.models import Tweet
+from x_cli.models import User
 from x_cli.parser import parse_tweet
 from x_cli.timelines import dig
 from x_cli.timelines import paginate
@@ -126,3 +127,30 @@ async def get_tweets(
 def _batches(items: list[str], size: int) -> Iterator[list[str]]:
     for start in range(0, len(items), max(1, size)):
         yield items[start : start + size]
+
+
+async def tweet_retweeters(client: XClient, tweet: str, *, limit: int | None = None) -> AsyncIterator[User]:
+    """Yield the accounts that retweeted a tweet (id or URL), as the page of its retweets lists them.
+
+    x.com lists only part of them for a tweet with many retweets: fewer accounts than its ``retweets`` count.
+    """
+    tid = tweet_id(tweet)
+    operation = operations.get("Retweeters")
+    variables = {**operation.variables, "tweetId": tid, "includePromotedContent": False}
+    async for account in paginate(
+        client,
+        operation,
+        variables,
+        timeline=lambda data: _retweeters(data, tid),
+        pick=lambda page: page.users,
+        limit=limit,
+        referer=f"{BASE}/i/status/{tid}/retweets",
+    ):
+        yield account
+
+
+def _retweeters(data: dict, tid: str) -> dict:
+    timeline = dig(data, "retweeters_timeline", "timeline")
+    if timeline is None:  # {"retweeters_timeline": {}}; a tweet without retweets has an empty timeline
+        raise NotFoundError(f"Tweet {tid}: not found")
+    return timeline

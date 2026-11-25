@@ -145,3 +145,16 @@ def test_get_tweets_refuses_a_bad_id_before_any_request():
     with pytest.raises(ValueError, match="not a tweet"):
         asyncio.run(go())
     assert client.calls == []
+
+
+def test_retweeters():
+    from x_cli.tweets import tweet_retweeters
+
+    client = FakeClient(fixture("retweeters_page1"), fixture("retweeters_page2"))
+    assert asyncio.run(collect(tweet_retweeters(client, "https://x.com/user1/status/4001"))) == ["101", "102"]
+    name, variables, referer = client.calls[0]
+    assert (name, variables["tweetId"], variables["includePromotedContent"]) == ("Retweeters", "4001", False)
+    assert referer == "https://x.com/i/status/4001/retweets" and client.calls[1][1]["cursor"] == "REL-2"
+
+    with pytest.raises(NotFoundError, match="Tweet 1: not found"):
+        asyncio.run(collect(tweet_retweeters(FakeClient({"retweeters_timeline": {}}), "1")))

@@ -59,15 +59,15 @@ def test_version():
 def test_help_lists_commands():
     result = runner.invoke(app, ["-h"])
     assert result.exit_code == 0
-    commands = ("search", "user", "about", "tweets", "followers", "following", "tweet", "replies", "list-tweets")
-    for command in (*commands, "download", "cache", "raw", "config"):
+    commands = ("search", "user", "about", "tweets", "followers", "following", "tweet", "replies", "retweeters")
+    for command in (*commands, "list-tweets", "download", "cache", "raw", "config"):
         assert command in plain_output(result)
 
 
 @pytest.mark.parametrize(
     "command",
     [[name] for name in ("raw", "search", "user", "tweets", "followers", "following", "tweet", "replies")]
-    + [["list-tweets"], ["download"], ["about"]],
+    + [["list-tweets"], ["download"], ["about"], ["retweeters"]],
 )
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
@@ -506,3 +506,22 @@ def test_many_tweets_and_users(monkeypatch, tmp_path):
     assert result.exit_code == 2 and "give at least one TWEET" in " ".join(plain_output(result).split())
     result = runner.invoke(app, ["tweet", "4001", "nope"])
     assert result.exit_code == 2 and "not a tweet id or URL" in " ".join(plain_output(result).replace("│", " ").split())
+
+
+def test_retweeters_command(monkeypatch, tmp_path):
+    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    fixtures = Path(__file__).parent / "fixtures"
+    pages = [json.loads((fixtures / f"retweeters_page{n}.json").read_text()) for n in (1, 2)]
+
+    async def graphql(self, operation, variables, *, referer="https://x.com"):
+        assert operation.name == "Retweeters"
+        return pages[1 if variables.get("cursor") else 0]
+
+    monkeypatch.setattr(cli.XClient, "graphql", graphql)
+    result = runner.invoke(app, ["retweeters", "https://x.com/user1/status/4001", "-o", "rt.jsonl"])
+    assert result.exit_code == 0, plain_output(result)
+    rows = [json.loads(line) for line in (tmp_path / "rt.jsonl").read_text().splitlines()]
+    assert [r["username"] for r in rows] == ["user1", "user2"] and "2 account(s)" in plain_output(result)
+    result = runner.invoke(app, ["retweeters", "nope"])
+    assert result.exit_code == 2

@@ -65,6 +65,7 @@ from x_cli.tweets import get_tweet
 from x_cli.tweets import get_tweets
 from x_cli.tweets import tweet_id
 from x_cli.tweets import tweet_replies
+from x_cli.tweets import tweet_retweeters
 from x_cli.users import Tab
 from x_cli.users import followers
 from x_cli.users import following
@@ -609,6 +610,31 @@ def replies_command(
     async def work(client: XClient, cache: Cache) -> None:
         replies = tweet_replies(client, tweet, sort=ReplySort[sort.value], limit=limit)
         await _write_lines(_observed(cache, replies), output, "reply")
+
+    _run(net, work)
+
+
+@app.command("retweeters")
+def retweeters_command(
+    tweet: Annotated[str, typer.Argument(help="Tweet id or URL.")],
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = Browser.firefox,
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the accounts that retweeted a tweet as JSON Lines (x.com lists most of them, not all)."""
+    _check_ref(tweet_id, tweet, "TWEET")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, tweet_retweeters(client, tweet, limit=limit)), output, "account")
 
     _run(net, work)
 

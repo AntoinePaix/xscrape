@@ -144,3 +144,14 @@ def test_live_batch_lookups():
     tweets, users = asyncio.run(go())
     assert tweets[0].author.username == "NASA" and tweets[1] is None
     assert [u.username if u else None for u in users] == ["NASA", "X", None]
+
+
+def test_live_retweeters():
+    from x_cli.tweets import tweet_retweeters
+
+    async def go():
+        async with XClient(_settings()) as client:
+            return [u async for u in tweet_retweeters(client, "2124903027370774900", limit=50)]
+
+    accounts = asyncio.run(go())
+    assert len({u.id for u in accounts}) == 50  # more than one page

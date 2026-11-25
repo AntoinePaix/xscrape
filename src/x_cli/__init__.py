@@ -42,6 +42,7 @@ from x_cli.tweets import ReplySort
 from x_cli.tweets import get_tweet
 from x_cli.tweets import get_tweets
 from x_cli.tweets import tweet_replies
+from x_cli.tweets import tweet_retweeters
 from x_cli.users import Relation
 from x_cli.users import Tab
 from x_cli.users import followers
@@ -108,6 +109,7 @@ __all__ = [
     "search_lists",
     "search_users",
     "tweet_replies",
+    "tweet_retweeters",
     "user_id_of",
     "user_media",
     "user_relations",
