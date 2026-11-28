@@ -265,7 +265,7 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
     result = runner.invoke(app, ["cache", "clear", "-y"])
     assert result.exit_code == 0 and not list(ondemand_dir().iterdir())
     result = runner.invoke(app, ["cache", "stats"])
-    assert "\n0 user(s)" in plain_output(result) or ": 0 user(s)" in plain_output(result)
+    assert ": 0 user(s)" in " ".join(plain_output(result).split())  # Rich wraps the path wherever it is long
 
 
 def test_download_from_a_search(monkeypatch, tmp_path):
