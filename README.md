@@ -1,8 +1,8 @@
-# x-cli
+# xscrape
 
-[![CI](https://github.com/AntoinePaix/x-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/AntoinePaix/x-cli/actions/workflows/ci.yml)
+[![CI](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml/badge.svg)](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml)
 
-`x-cli` is a Python package and command-line tool that scrapes tweets and profiles from the x.com (Twitter) web
+`xscrape` is a Python package and command-line tool that scrapes tweets and profiles from the x.com (Twitter) web
 app, with the session of your browser.
 
 - No API key: it calls the same GraphQL API as x.com's web app (`/i/api/graphql`), with your session cookies
@@ -14,9 +14,14 @@ app, with the session of your browser.
 - HTTP(S) and SOCKS proxies with failover
 - Downloads photos, videos and GIFs in parallel (an `asyncio` queue of workers, files written with `aiofiles`)
 - Every account seen is remembered in a local SQLite cache (`aiosqlite`), which saves a profile request per command
-- Command `x-cli`, or `python -m x_cli`, or use it as a library
+- Command `xscrape`, or `python -m xscrape`, or use it as a library
 
 Requires Python 3.11 or later.
+
+> **Renamed from x-cli.** The command is now `xscrape` and the package `xscrape`. The former `X_CLI_*` variables
+> are still read (with a warning; `XSCRAPE_*` win), and the `~/.config/x-cli` and `~/.cache/x-cli` folders are
+> renamed to `~/.config/xscrape` and `~/.cache/xscrape` on the first run, with their cache and saved operations.
+> Rename the variables of your `.env` (`X_CLI_COOKIES` → `XSCRAPE_COOKIES`…): the old names will stop working.
 
 > **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile
 > (posts, replies, reposts, media), followers and following, single tweets and their replies, the tweets of a list, and
@@ -24,19 +29,19 @@ Requires Python 3.11 or later.
 
 ## Installation
 
-Pick one of the options below. They all install the `x-cli` command.
+Pick one of the options below. They all install the `xscrape` command.
 
 ### With uv
 
 ```bash
 # As a tool, available everywhere:
-uv tool install git+https://github.com/AntoinePaix/x-cli
+uv tool install git+https://github.com/AntoinePaix/xscrape
 
 # Or from a clone (runs from the project's own virtual environment):
-git clone https://github.com/AntoinePaix/x-cli
-cd x-cli
+git clone https://github.com/AntoinePaix/xscrape
+cd xscrape
 uv sync
-uv run x-cli --help
+uv run xscrape --help
 ```
 
 ### With pip
@@ -44,17 +49,17 @@ uv run x-cli --help
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install git+https://github.com/AntoinePaix/x-cli
+pip install git+https://github.com/AntoinePaix/xscrape
 ```
 
 ## Usage
 
 ### Configuration
 
-x-cli needs a logged-in x.com session: the `auth_token` and `ct0` cookies. It takes them, in this order:
+xscrape needs a logged-in x.com session: the `auth_token` and `ct0` cookies. It takes them, in this order:
 
-1. from `X_CLI_COOKIES`, in the environment or a `.env` file (`$X_CLI_ENV_FILE`, `./.env`, then
-   `~/.config/x-cli/.env`);
+1. from `XSCRAPE_COOKIES`, in the environment or a `.env` file (`$XSCRAPE_ENV_FILE`, `./.env`, then
+   `~/.config/xscrape/.env`);
 2. otherwise from the cookies of your browser (`--browser`): by default Chrome, then Firefox if Chrome cannot be read
    or is not logged in to x.com.
 
@@ -63,78 +68,78 @@ The simplest way to fill the `.env` file: in the browser, open the developer too
 it to a file and run:
 
 ```bash
-x-cli config import-curl request.curl   # session -> ./.env, GraphQL operation -> ~/.config/x-cli/operations.json
-x-cli config show                       # where the session comes from, known operations (no secret shown)
+xscrape config import-curl request.curl   # session -> ./.env, GraphQL operation -> ~/.config/xscrape/operations.json
+xscrape config show                       # where the session comes from, known operations (no secret shown)
 ```
 
 | Variable | Description |
 | --- | --- |
-| `X_CLI_COOKIES` | Cookies of the session, as `name=value; name2=value2` (`auth_token` and `ct0` at least) |
-| `X_CLI_BEARER` | Bearer token of the web app; without it, it is read from x.com's main script |
-| `X_CLI_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
-| `X_CLI_ENV_FILE` | Path of a `.env` file to load first |
-| `X_CLI_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/x-cli`) |
+| `XSCRAPE_COOKIES` | Cookies of the session, as `name=value; name2=value2` (`auth_token` and `ct0` at least) |
+| `XSCRAPE_BEARER` | Bearer token of the web app; without it, it is read from x.com's main script |
+| `XSCRAPE_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
+| `XSCRAPE_ENV_FILE` | Path of a `.env` file to load first |
+| `XSCRAPE_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/xscrape`) |
 
 The browser cookies are read with [browser-cookie3](https://github.com/borisbabic/browser_cookie3). Chrome and the
 browsers built on it encrypt their cookies: on Linux the key is in the keyring of your session (GNOME Keyring,
 KWallet), which must be unlocked; on Windows, recent Chrome versions cannot be read, and `auto` then falls back to
 Firefox. When `auto` falls back, it says why Chrome was not used. A browser named with `--browser` is the only one
-read. To use the browser after an import, remove the `X_CLI_COOKIES` line from `.env`: it always comes first.
+read. To use the browser after an import, remove the `XSCRAPE_COOKIES` line from `.env`: it always comes first.
 
 Real environment variables take precedence over the `.env` file. **Never commit `.env` or `*.curl` files**: they
 hold your session. They are listed in `.gitignore`, the pre-commit hooks refuse them, and `pyproject.toml` leaves
-them out of the built package, so captures can be kept anywhere in the clone (for example `src/x_cli/curl_requests/`).
+them out of the built package, so captures can be kept anywhere in the clone (for example `src/xscrape/curl_requests/`).
 
 ### Commands
 
 | Command | Description |
 | --- | --- |
-| `x-cli search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
-| `x-cli user USERNAME... [-i FILE] [-o FILE]` | Show the profile of an account as JSON, of several as JSON Lines |
-| `x-cli about USERNAME [-o FILE]` | Show the "About this account" panel: country, creation source, username changes |
-| `x-cli tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
-| `x-cli followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
-| `x-cli following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
-| `x-cli tweet TWEET... [-i FILE] [-o FILE]` | Show a tweet (id or URL) as JSON, several as JSON Lines |
-| `x-cli replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
-| `x-cli retweeters TWEET [-n LIMIT] [-o FILE]` | Print the accounts that retweeted a tweet as JSON Lines |
-| `x-cli list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
-| `x-cli download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
-| `x-cli download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
-| `x-cli download --list LIST [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of the tweets of a list |
-| `x-cli download --tweet TWEET [-d DIR]` | Download the photos, videos and GIFs of one tweet |
-| `x-cli cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
-| `x-cli cache stats` / `clear [-y]` | Cache location, number of users and age of the saved `ondemand.s` / empty the cache |
-| `x-cli raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
-| `x-cli config import-curl FILE` | Save the session and the GraphQL operation of a request copied as cURL |
-| `x-cli config show` | Show where the session comes from and the known operations |
+| `xscrape search QUERY [-p TAB] [-n LIMIT] [-o FILE]` | Search tweets, people or lists; print them as JSON Lines |
+| `xscrape user USERNAME... [-i FILE] [-o FILE]` | Show the profile of an account as JSON, of several as JSON Lines |
+| `xscrape about USERNAME [-o FILE]` | Show the "About this account" panel: country, creation source, username changes |
+| `xscrape tweets USERNAME [-t TAB] [-n LIMIT] [-o FILE]` | Print the tweets of an account as JSON Lines, newest first |
+| `xscrape followers USERNAME [--verified] [-n LIMIT] [-o FILE]` | Print the followers of an account as JSON Lines |
+| `xscrape following USERNAME [-n LIMIT] [-o FILE]` | Print the accounts an account follows as JSON Lines |
+| `xscrape tweet TWEET... [-i FILE] [-o FILE]` | Show a tweet (id or URL) as JSON, several as JSON Lines |
+| `xscrape replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
+| `xscrape retweeters TWEET [-n LIMIT] [-o FILE]` | Print the accounts that retweeted a tweet as JSON Lines |
+| `xscrape list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
+| `xscrape download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
+| `xscrape download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
+| `xscrape download --list LIST [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of the tweets of a list |
+| `xscrape download --tweet TWEET [-d DIR]` | Download the photos, videos and GIFs of one tweet |
+| `xscrape cache users [-s TEXT] [-n LIMIT] [-o FILE]` | List the accounts remembered in the cache |
+| `xscrape cache stats` / `clear [-y]` | Cache location, number of users and age of the saved `ondemand.s` / empty the cache |
+| `xscrape raw OPERATION [-V JSON] [-o FILE]` | Call an imported GraphQL operation and print its raw JSON answer |
+| `xscrape config import-curl FILE` | Save the session and the GraphQL operation of a request copied as cURL |
+| `xscrape config show` | Show where the session comes from and the known operations |
 
 ```bash
-x-cli search "python lang:en" -n 200 -o python.jsonl       # latest tweets, one JSON object per line
-x-cli search "from:NASA filter:media" -p top -n 50         # x.com's search syntax: from:, since:, until:, lang:...
-x-cli search "data science" -p people -n 40                # accounts
-x-cli search python -p lists                               # lists
-x-cli user @NASA                                           # profile (also: NASA, https://x.com/NASA)
-x-cli user id:11348282                                     # profile by user id (also: https://x.com/i/user/11348282)
-x-cli user NASA X id:11348282 -o accounts.jsonl            # several profiles: one request per 100
-x-cli user -i usernames.txt -o accounts.jsonl              # one username or id per line
-x-cli about X                                              # country, source, username changes, verified since
-x-cli tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
-x-cli tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
-x-cli following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
-x-cli followers NASA --verified -n 200                     # its followers with a verified account
-x-cli tweet https://x.com/NASA/status/2124903027370774900 # one tweet
-x-cli tweet -i tweet_ids.txt -o tweets.jsonl               # many tweets: one request per 100 ids
-jq -r .reply_to tweets.jsonl | grep -v null | x-cli tweet -i - # the tweets they answer, from standard input
-x-cli replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
-x-cli retweeters 2124903027370774900 -n 1000               # the accounts that retweeted it
-x-cli list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
-x-cli download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
-x-cli download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
-x-cli download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
-x-cli download -s "#Artemis since:2026-11-01" -p latest    # every result with media, newest first
-x-cli raw SearchTimeline                                   # with the variables of the imported request
-x-cli raw SearchTimeline -V '{"rawQuery":"python","count":20,"querySource":"typed_query","product":"Latest"}' -o search.json
+xscrape search "python lang:en" -n 200 -o python.jsonl       # latest tweets, one JSON object per line
+xscrape search "from:NASA filter:media" -p top -n 50         # x.com's search syntax: from:, since:, until:, lang:...
+xscrape search "data science" -p people -n 40                # accounts
+xscrape search python -p lists                               # lists
+xscrape user @NASA                                           # profile (also: NASA, https://x.com/NASA)
+xscrape user id:11348282                                     # profile by user id (also: https://x.com/i/user/11348282)
+xscrape user NASA X id:11348282 -o accounts.jsonl            # several profiles: one request per 100
+xscrape user -i usernames.txt -o accounts.jsonl              # one username or id per line
+xscrape about X                                              # country, source, username changes, verified since
+xscrape tweets NASA -n 500 -o nasa.jsonl                     # tweets of an account
+xscrape tweets NASA -t replies -n 50                         # its replies (also: reposts, media)
+xscrape following NASA -n 500 -o nasa_following.jsonl       # the accounts it follows
+xscrape followers NASA --verified -n 200                     # its followers with a verified account
+xscrape tweet https://x.com/NASA/status/2124903027370774900 # one tweet
+xscrape tweet -i tweet_ids.txt -o tweets.jsonl               # many tweets: one request per 100 ids
+jq -r .reply_to tweets.jsonl | grep -v null | xscrape tweet -i - # the tweets they answer, from standard input
+xscrape replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
+xscrape retweeters 2124903027370774900 -n 1000               # the accounts that retweeted it
+xscrape list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
+xscrape download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
+xscrape download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
+xscrape download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
+xscrape download -s "#Artemis since:2026-11-01" -p latest    # every result with media, newest first
+xscrape raw SearchTimeline                                   # with the variables of the imported request
+xscrape raw SearchTimeline -V '{"rawQuery":"python","count":20,"querySource":"typed_query","product":"Latest"}' -o search.json
 ```
 
 `USERNAME` is a username (`NASA`, `@NASA`, `https://x.com/NASA`) or a user id, written `id:11348282` or
@@ -161,11 +166,11 @@ Same options, with the same names, as in the other scraper repos:
 | `-q`, `--quiet` | | Only show warnings and errors |
 | `--version` | | Show the version and exit |
 
-Options specific to x-cli:
+Options specific to xscrape:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--browser` | `auto` | Browser whose x.com cookies are used when `X_CLI_COOKIES` is not set: `auto` (Chrome, then Firefox), `chrome`, `firefox`, `chromium`, `brave`, `edge`, `opera`, `vivaldi`, `librewolf` or `safari` |
+| `--browser` | `auto` | Browser whose x.com cookies are used when `XSCRAPE_COOKIES` is not set: `auto` (Chrome, then Firefox), `chrome`, `firefox`, `chromium`, `brave`, `edge`, `opera`, `vivaldi`, `librewolf` or `safari` |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
 | `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `retweeters`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
@@ -184,14 +189,14 @@ Options specific to x-cli:
 ## Proxies
 
 ```bash
-x-cli raw SearchTimeline -x socks5h://user:pass@proxy.example:1080
-x-cli raw SearchTimeline --proxy-file proxies.txt
+xscrape raw SearchTimeline -x socks5h://user:pass@proxy.example:1080
+xscrape raw SearchTimeline --proxy-file proxies.txt
 ```
 
 - **Formats**: `scheme://[user:pass@]host:port` (`http`, `https`, `socks4`, `socks4a`, `socks5`, `socks5h`),
   `host:port`, or `host:port:user:pass`. The two short forms are treated as HTTP proxies.
 - **Proxy file**: one proxy per line. Blank lines and `#` comments are ignored.
-- **Environment variables**: `X_CLI_PROXY` (space-separated list) and `X_CLI_PROXY_FILE` set the same options as
+- **Environment variables**: `XSCRAPE_PROXY` (space-separated list) and `XSCRAPE_PROXY_FILE` set the same options as
   `--proxy` and `--proxy-file`. Without any proxy option, curl's own `HTTPS_PROXY` and `ALL_PROXY` variables still
   apply.
 - **Rotation**: a logged-in session that changes address on every request looks suspicious, so the first working
@@ -204,7 +209,7 @@ x-cli raw SearchTimeline --proxy-file proxies.txt
 ## Output
 
 `search` prints one tweet per line (JSON Lines), or writes them to `-o FILE`. Each line is a `Tweet` of
-`src/x_cli/models.py`, without its empty fields:
+`src/xscrape/models.py`, without its empty fields:
 
 ```json
 {"id": "2124903027370774900", "author": {"id": "11348282", "username": "NASA", "name": "NASA", "followers": 92134873, …},
@@ -299,20 +304,20 @@ sensitive content" warning); `-t media` then takes the media of the posts tab in
 `posts` tab is not affected.
 
 ```bash
-x-cli download NASA                                        # every post with media -> downloads/NASA/
-x-cli download NASA -n 200 -c 8                            # its last 200 posts with media, 8 downloads at a time
-x-cli download NASA -t replies -n 50                       # media of its tweets and replies
-x-cli download NASA -t media                               # its media tab instead
-x-cli download --search "from:NASA filter:videos" -n 20    # 20 search results with videos
-x-cli download -s "eclipse filter:images" -p top -d ~/x   # top results -> ~/x/search/eclipse_filter_images/
-x-cli download -s "from:NASA" -p latest -n 100 --overwrite # download again what already exists
-x-cli download --tweet https://x.com/NASA/status/2124903027370774900   # one tweet -> downloads/NASA/
-x-cli download --list https://x.com/i/lists/<id> -n 50     # 50 tweets of a list -> downloads/list/<id>/
+xscrape download NASA                                        # every post with media -> downloads/NASA/
+xscrape download NASA -n 200 -c 8                            # its last 200 posts with media, 8 downloads at a time
+xscrape download NASA -t replies -n 50                       # media of its tweets and replies
+xscrape download NASA -t media                               # its media tab instead
+xscrape download --search "from:NASA filter:videos" -n 20    # 20 search results with videos
+xscrape download -s "eclipse filter:images" -p top -d ~/x   # top results -> ~/x/search/eclipse_filter_images/
+xscrape download -s "from:NASA" -p latest -n 100 --overwrite # download again what already exists
+xscrape download --tweet https://x.com/NASA/status/2124903027370774900   # one tweet -> downloads/NASA/
+xscrape download --list https://x.com/i/lists/<id> -n 50     # 50 tweets of a list -> downloads/list/<id>/
 ```
 
 ### Cache
 
-Every command stores the accounts it sees in `~/.cache/x-cli/cache.db` (SQLite, `X_CLI_CACHE_DIR` to move it): the
+Every command stores the accounts it sees in `~/.cache/xscrape/cache.db` (SQLite, `XSCRAPE_CACHE_DIR` to move it): the
 authors of tweets, of quoted and retweeted tweets, accounts found by search, followers and followed accounts, list
 owners and profiles. The `users`
 table has the columns of `User` (`user_id`, `username`, `name`, `followers`…) plus `first_seen` and `last_seen`; a
@@ -321,7 +326,7 @@ value that a sighting does not give never erases a known one.
 `tweets`, `followers`, `following` and `download` look the username (or the user id) up in the cache first, and
 only call `UserByScreenName` (or `UserByRestId`) for an account never seen. `user` always fetches the profile (and
 updates the cache). An account that changed its username is found under its new name once seen again, and always
-by its id; if an old name points to the wrong account, run `x-cli cache clear`.
+by its id; if an old name points to the wrong account, run `xscrape cache clear`.
 
 The same folder keeps x.com's `ondemand.s` script, needed for the transaction ids (see
 [How it works](#how-it-works)), in `ondemand/`. A run reuses the saved copy for 24 hours, then downloads it again;
@@ -330,10 +335,10 @@ after a `404`. Only the newest script is kept. Nothing breaks if the folder is m
 then downloaded on every run, as without a cache.
 
 ```bash
-x-cli cache stats                        # users, and the saved ondemand.s with its age
-x-cli cache users -s nasa -n 20          # table in the terminal
-x-cli cache users -o users.jsonl         # export every cached account
-x-cli cache clear -y                     # delete the users and the saved ondemand.s
+xscrape cache stats                        # users, and the saved ondemand.s with its age
+xscrape cache users -s nasa -n 20          # table in the terminal
+xscrape cache users -o users.jsonl         # export every cached account
+xscrape cache clear -y                     # delete the users and the saved ondemand.s
 ```
 
 ## Library use
@@ -341,13 +346,13 @@ x-cli cache clear -y                     # delete the users and the saved ondema
 ```python
 import asyncio
 
-from x_cli import Settings
-from x_cli import XClient
-from x_cli import search
+from xscrape import Settings
+from xscrape import XClient
+from xscrape import search
 
 
 async def main():
-    async with XClient(Settings.load()) as client:  # X_CLI_COOKIES, else Chrome, then Firefox
+    async with XClient(Settings.load()) as client:  # XSCRAPE_COOKIES, else Chrome, then Firefox
         async for tweet in search(client, "python lang:en", product="Latest", limit=50):
             print(tweet.created_at, tweet.author.username, tweet.text[:80])
 
@@ -364,13 +369,13 @@ None)` pairs in batches of 100, `await get_about(client, "NASA")` its "About thi
 get_tweet(client, tweet)` a tweet. With a cache:
 
 ```python
-from x_cli import Cache
-from x_cli import Downloader
-from x_cli import jobs_from
-from x_cli import resolve_user
-from x_cli import user_tweets
-from x_cli import with_media
-from x_cli.config import cache_path
+from xscrape import Cache
+from xscrape import Downloader
+from xscrape import jobs_from
+from xscrape import resolve_user
+from xscrape import user_tweets
+from xscrape import with_media
+from xscrape.config import cache_path
 
 async with XClient(Settings.load()) as client, Cache(cache_path()) as cache:
     user = await resolve_user(client, "NASA", cache)  # cache first, then x.com
@@ -383,7 +388,7 @@ tab with the fallback above. `jobs_from` takes any async iterator of tweets, so 
 the same way:
 
 ```python
-from x_cli import folder_name
+from xscrape import folder_name
 
 async with XClient(Settings.load()) as client:
     query = "from:NASA filter:media"
@@ -392,26 +397,26 @@ async with XClient(Settings.load()) as client:
     print(f"{stats.downloaded} files, {stats.bytes / 1e6:.1f} MB, {len(stats.failed)} failed")
 ```
 
-`XClient.graphql(operation, variables)` calls any operation of `x_cli.operations`, and `parse_timeline`, `parse_tweet`,
+`XClient.graphql(operation, variables)` calls any operation of `xscrape.operations`, and `parse_timeline`, `parse_tweet`,
 `parse_user` and `parse_list` turn the answers into models. `XClient` accepts `impersonate`, `timeout`, `retries`,
 `proxies` (a list of proxies or a `ProxyPool`), `wait_on_rate_limit`, `language`, `transaction_ids` and `ondemand_cache`
-(an `OndemandCache(directory, max_age=86400)`, as the commands use with `x_cli.config.ondemand_dir()`; without it, the
-script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`ConfigError`, `AuthError`,
-`NotFoundError`, `RateLimitError`). The library logs with the `logging` module under the `x_cli` logger.
+(an `OndemandCache(directory, max_age=86400)`, as the commands use with `xscrape.config.ondemand_dir()`; without it, the
+script is downloaded once per client). Errors raise `xscrape.XError` subclasses (`ConfigError`, `AuthError`,
+`NotFoundError`, `RateLimitError`). The library logs with the `logging` module under the `xscrape` logger.
 
 ## How it works
 
 - **Session.** The web app authenticates its API calls with the `auth_token` cookie, the `ct0` cookie echoed in the
   `x-csrf-token` header, and the bearer token of the web app (a constant of its main script, read from
-  `abs.twimg.com/responsive-web/client-web/main.<hash>.js` when `X_CLI_BEARER` is not set).
+  `abs.twimg.com/responsive-web/client-web/main.<hash>.js` when `XSCRAPE_BEARER` is not set).
 - **GraphQL.** Each call is `/i/api/graphql/<query id>/<operation>` with `variables`, `features` and sometimes
   `fieldToggles` as JSON: a GET query string, or a POST body. x.com changes the query ids and the feature flags with
-  its releases, so `config import-curl` saves those of a captured request to `~/.config/x-cli/operations.json`, which
+  its releases, so `config import-curl` saves those of a captured request to `~/.config/xscrape/operations.json`, which
   overrides the built-in ones. A `404` or an error about features usually means it is time to import a fresh request.
 - **Transaction id.** The web app signs each call with an `x-client-transaction-id` header, and x.com answers `404`
   to searches without a valid one (a value copied from the browser does not work either). It is computed from the
   method, the path, the time and keys of x.com's home page and `ondemand.s` script, by the
-  [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library. x-cli fetches its inputs
+  [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library. xscrape fetches its inputs
   through its own session and proxies:
   - the home page, once per run: it holds the key and names the current `ondemand.s` script;
   - the `ondemand.s` script (`abs.twimg.com/responsive-web/client-web/ondemand.s.<hash>a.js`), from the cache when
@@ -419,14 +424,14 @@ script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`
     valid until x.com ships another script; the 24-hour refresh is a safety net. This saves one request per run.
 
   The ids are then computed locally for each call. If a call still gets a `404` (a new x.com build changes the
-  keys), x-cli downloads the home page and the script again, ignoring the saved copy, and tries the call once more.
+  keys), xscrape downloads the home page and the script again, ignoring the saved copy, and tries the call once more.
 - **Rate limits.** Each endpoint has a quota per 15-minute window. The answers give `x-rate-limit-remaining` and
   `x-rate-limit-reset`; on HTTP 429 the client waits until the reset (`--no-wait` to stop instead).
 
 ### Adding an operation
 
-1. Capture a request of the web app that uses it and run `x-cli config import-curl FILE`.
-2. Save a few answers with `x-cli raw NAME -V '…' -o tests/fixtures/NAME.json` (remove anything personal), then
+1. Capture a request of the web app that uses it and run `xscrape config import-curl FILE`.
+2. Save a few answers with `xscrape raw NAME -V '…' -o tests/fixtures/NAME.json` (remove anything personal), then
    write the parser that turns them into `Tweet` / `User` models, tested offline against the fixtures.
 3. Add the command in `cli.py`, and the operation to `BUILTIN` in `operations.py` if it should work without an
    import.
@@ -443,7 +448,7 @@ script is downloaded once per client). Errors raise `x_cli.XError` subclasses (`
 ## Development
 
 The scraper repos (snapchat-cli, tiktok-scraper, vinted-api, scraping-classement-atout-france, tiktok-cli,
-reddit-cli, ig-download, x-cli) share the same tooling: [uv](https://docs.astral.sh/uv/),
+reddit-cli, ig-download, xscrape) share the same tooling: [uv](https://docs.astral.sh/uv/),
 [ruff](https://docs.astral.sh/ruff/), [pytest](https://docs.pytest.org/), [pre-commit](https://pre-commit.com/) and
 the same GitHub Actions pipeline.
 
@@ -475,7 +480,7 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 
 ```
 .github/workflows/ci.yml   lint (pre-commit) + tests on Python 3.11 to 3.14
-src/x_cli/
+src/xscrape/
 ├── cli.py          # command line (typer): search, user, about, tweets, followers, following, tweet, replies,
 │                   #   retweeters, list-tweets, download, cache, raw, config
 ├── client.py       # GraphQL client: curl_cffi, session headers, bearer token, retries, rate limits, proxies

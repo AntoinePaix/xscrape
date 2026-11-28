@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator
 
-from x_cli import operations
-from x_cli.client import BASE
-from x_cli.client import XClient
-from x_cli.errors import NotFoundError
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.timelines import dig
-from x_cli.timelines import paginate
+from xscrape import operations
+from xscrape.client import BASE
+from xscrape.client import XClient
+from xscrape.errors import NotFoundError
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.timelines import dig
+from xscrape.timelines import paginate
 
 LIST_URL = re.compile(r"/lists/(\d+)")
 PAGE_SIZE = 20  # what the web app asks for (x.com sends more)

@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from x_cli import __version__
-from x_cli import cli
-from x_cli import operations
-from x_cli.cli import app
-from x_cli.operations import Operation
+from xscrape import __version__
+from xscrape import cli
+from xscrape import operations
+from xscrape.cli import app
+from xscrape.operations import Operation
 
 runner = CliRunner()
 
@@ -28,17 +28,17 @@ def plain_output(result) -> str:
 def restore_logging():
     """The commands configure logging; undo it so later tests see a silent library again."""
     root = logging.getLogger()
-    handlers, level = root.handlers[:], logging.getLogger("x_cli").level
+    handlers, level = root.handlers[:], logging.getLogger("xscrape").level
     yield
     root.handlers[:] = handlers
-    logging.getLogger("x_cli").setLevel(level)
+    logging.getLogger("xscrape").setLevel(level)
 
 
 @pytest.fixture
 def session(monkeypatch):
     """A session in the environment, and GraphQL calls answered without the network."""
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     operations.save(Operation("SearchTimeline", "Q1", variables={"rawQuery": "default"}))
     calls = []
 
@@ -53,7 +53,7 @@ def session(monkeypatch):
 def test_version():
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert plain_output(result).strip() == f"x-cli {__version__}"
+    assert plain_output(result).strip() == f"xscrape {__version__}"
 
 
 def test_help_lists_commands():
@@ -98,7 +98,7 @@ def test_raw_usage_errors(session):
 
 def test_missing_session_is_a_clean_error(monkeypatch):
     operations.save(Operation("SearchTimeline", "Q1"))
-    monkeypatch.setenv("X_CLI_COOKIES", "lang=en")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "lang=en")
     result = runner.invoke(app, ["raw", "SearchTimeline"])
     assert result.exit_code == 1
     assert "missing cookie(s): auth_token, ct0" in plain_output(result)
@@ -111,7 +111,7 @@ def test_import_curl_then_show(tmp_path):
     )
     result = runner.invoke(app, ["config", "import-curl", "req.curl"])
     assert result.exit_code == 0, plain_output(result)
-    assert 'X_CLI_BEARER="B9"' in (tmp_path / ".env").read_text()
+    assert 'XSCRAPE_BEARER="B9"' in (tmp_path / ".env").read_text()
     assert operations.get("UserTweets").variables == {"userId": "12"}
     assert "a1" not in plain_output(result)  # cookie names only, never values
 
@@ -124,8 +124,8 @@ def test_import_curl_then_show(tmp_path):
 @pytest.fixture
 def search_pages(monkeypatch):
     """GraphQL calls answered with the search fixtures, page after page."""
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     pages = [json.loads((fixtures / f"search_page{n}.json").read_text()) for n in (1, 2, 3)]
     calls = []
@@ -155,8 +155,8 @@ def test_search_to_a_file_with_a_product(search_pages, tmp_path):
 
 
 def test_search_people_and_lists(monkeypatch):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
 
     for product, name, expected in [
@@ -176,8 +176,8 @@ def test_search_people_and_lists(monkeypatch):
 
 
 def test_user_and_tweets(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     names = ["user_by_screen_name", "user_tweets_page1", "user_tweets_page2", "user_tweets_page3"]
     answers = {name: json.loads((fixtures / f"{name}.json").read_text()) for name in names}
@@ -204,8 +204,8 @@ def test_user_and_tweets(monkeypatch, tmp_path):
 def test_download_and_cache_commands(monkeypatch, tmp_path):
     from contextlib import asynccontextmanager
 
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     profile = json.loads((fixtures / "user_by_screen_name.json").read_text())
     page = json.loads((fixtures / "search_page1.json").read_text())  # tweets with media, by user1 and others
@@ -256,7 +256,7 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
     assert usernames == {"user1", "user3"}  # user1's tweets, and the author of the retweeted tweet
     result = runner.invoke(app, ["cache", "users"])
     assert result.exit_code == 0 and "user3" in plain_output(result)
-    from x_cli.config import ondemand_dir
+    from xscrape.config import ondemand_dir
 
     ondemand_dir().mkdir(parents=True)
     (ondemand_dir() / "ondemand.s.abc123a.js").write_text("script")
@@ -271,8 +271,8 @@ def test_download_and_cache_commands(monkeypatch, tmp_path):
 def test_download_from_a_search(monkeypatch, tmp_path):
     from contextlib import asynccontextmanager
 
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     pages = [json.loads((fixtures / f"search_page{n}.json").read_text()) for n in (1, 2, 3)]
     calls = []
@@ -321,8 +321,8 @@ def test_download_usage_errors(args, message):
 
 
 def test_followers_and_following_commands(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     answers = {
         name: json.loads((fixtures / f"{name}.json").read_text())
@@ -357,8 +357,8 @@ def test_followers_and_following_commands(monkeypatch, tmp_path):
 def test_tweet_replies_and_list_commands(monkeypatch, tmp_path):
     from contextlib import asynccontextmanager
 
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
 
     def load(name):
@@ -429,8 +429,8 @@ def test_bad_tweet_and_list_references(args, message):
 
 
 def test_about_command(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     answer = json.loads((Path(__file__).parent / "fixtures" / "about_account.json").read_text())
 
     async def graphql(self, operation, variables, *, referer="https://x.com"):
@@ -455,8 +455,8 @@ def test_about_command(monkeypatch, tmp_path):
 
 
 def test_user_by_id(monkeypatch):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     answer = json.loads((Path(__file__).parent / "fixtures" / "user_by_screen_name.json").read_text())
     calls = []
 
@@ -472,8 +472,8 @@ def test_user_by_id(monkeypatch):
 
 
 def test_many_tweets_and_users(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     tweet = json.loads((fixtures / "tweet_result.json").read_text())["tweetResult"]["result"]
     profile = json.loads((fixtures / "user_by_screen_name.json").read_text())["user"]["result"]
@@ -509,8 +509,8 @@ def test_many_tweets_and_users(monkeypatch, tmp_path):
 
 
 def test_retweeters_command(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_CLI_COOKIES", "auth_token=a1; ct0=c0")
-    monkeypatch.setenv("X_CLI_BEARER", "B1")
+    monkeypatch.setenv("XSCRAPE_COOKIES", "auth_token=a1; ct0=c0")
+    monkeypatch.setenv("XSCRAPE_BEARER", "B1")
     fixtures = Path(__file__).parent / "fixtures"
     pages = [json.loads((fixtures / f"retweeters_page{n}.json").read_text()) for n in (1, 2)]
 
@@ -539,3 +539,9 @@ def test_browser_defaults_to_auto(monkeypatch):
     runner.invoke(app, ["raw", "SearchTimeline"])
     runner.invoke(app, ["raw", "SearchTimeline", "--browser", "firefox"])
     assert seen == ["auto", "firefox"]
+
+
+def test_old_proxy_variable(monkeypatch, session):
+    monkeypatch.setenv("X_CLI_PROXY", "ftp://host:21")  # the former name is still read: here, refused as invalid
+    result = runner.invoke(app, ["raw", "SearchTimeline"])
+    assert result.exit_code == 2 and "Invalid proxy scheme" in plain_output(result)

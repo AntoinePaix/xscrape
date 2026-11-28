@@ -9,13 +9,13 @@ from curl_cffi.requests.exceptions import RequestException
 from test_transaction import HOME
 from test_transaction import ONDEMAND_JS
 from test_transaction import ONDEMAND_URL
-from x_cli.client import XClient
-from x_cli.config import Settings
-from x_cli.errors import AuthError
-from x_cli.errors import NotFoundError
-from x_cli.errors import RateLimitError
-from x_cli.errors import XError
-from x_cli.operations import Operation
+from xscrape.client import XClient
+from xscrape.config import Settings
+from xscrape.errors import AuthError
+from xscrape.errors import NotFoundError
+from xscrape.errors import RateLimitError
+from xscrape.errors import XError
+from xscrape.operations import Operation
 
 SETTINGS = Settings(cookies={"auth_token": "a1", "ct0": "c0"}, bearer="B1")
 SEARCH = Operation("SearchTimeline", "Q1", features={"f": True})
@@ -97,7 +97,7 @@ def test_rate_limit_waits_for_the_window(monkeypatch):
     async def sleep(seconds: float) -> None:
         waits.append(seconds)
 
-    monkeypatch.setattr("x_cli.client.asyncio.sleep", sleep)
+    monkeypatch.setattr("xscrape.client.asyncio.sleep", sleep)
     reset = str(int(time.time()) + 30)
     data, _ = call(FakeResponse(429, {}, headers={"x-rate-limit-reset": reset}), ok({}))
     assert data == {} and 29 <= waits[0] <= 32
@@ -174,7 +174,7 @@ def test_404_reloads_the_transaction_key_once():
 
 
 def test_ondemand_script_is_reused_from_disk(tmp_path):
-    from x_cli.transaction import OndemandCache
+    from xscrape.transaction import OndemandCache
 
     cache = OndemandCache(tmp_path)
     home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
@@ -190,7 +190,7 @@ def test_ondemand_script_is_reused_from_disk(tmp_path):
 
 
 def test_unusable_saved_script_and_404_download_it_again(tmp_path):
-    from x_cli.transaction import OndemandCache
+    from xscrape.transaction import OndemandCache
 
     cache = OndemandCache(tmp_path)
     cache.directory.mkdir(exist_ok=True)

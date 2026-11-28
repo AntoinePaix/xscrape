@@ -7,7 +7,7 @@ Table
            protected, location, website, avatar, banner, first_seen, last_seen
 
 Records are merged on conflict: a missing value (``NULL``) never overwrites a known one. The cache saves requests:
-``x-cli tweets USERNAME`` takes the user id from it instead of calling ``UserByScreenName``.
+``xscrape tweets USERNAME`` takes the user id from it instead of calling ``UserByScreenName``.
 """
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ from typing import Any
 
 import aiosqlite
 
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.models import User
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.models import User
 
 # column -> User field ("user_id" is User.id)
 USER_FIELDS = (

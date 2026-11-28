@@ -3,13 +3,13 @@ from urllib.parse import quote
 
 import pytest
 
-from x_cli.config import Settings
-from x_cli.config import parse_cookies
-from x_cli.curl_import import credentials
-from x_cli.curl_import import operation
-from x_cli.curl_import import parse_curl
-from x_cli.curl_import import update_env_file
-from x_cli.errors import ConfigError
+from xscrape.config import Settings
+from xscrape.config import parse_cookies
+from xscrape.curl_import import credentials
+from xscrape.curl_import import operation
+from xscrape.curl_import import parse_curl
+from xscrape.curl_import import update_env_file
+from xscrape.errors import ConfigError
 
 VARIABLES = {"rawQuery": "python", "count": 20, "product": "Latest"}
 FEATURES = {"rweb_video_screen_enabled": False, "view_counts_everywhere_api_enabled": True}
@@ -30,9 +30,9 @@ def test_get_request():
     request = parse_curl(get_curl())
     assert request.method == "GET"
     assert credentials(request) == {
-        "X_CLI_COOKIES": "auth_token=a1; ct0=c0; lang=en",
-        "X_CLI_BEARER": "BEARER123",
-        "X_CLI_USER_AGENT": "UA 1",
+        "XSCRAPE_COOKIES": "auth_token=a1; ct0=c0; lang=en",
+        "XSCRAPE_BEARER": "BEARER123",
+        "XSCRAPE_USER_AGENT": "UA 1",
     }
     op = operation(request)
     assert op is not None
@@ -50,7 +50,7 @@ def test_post_request():
     op = operation(request)
     assert request.method == "POST" and op is not None
     assert (op.name, op.method, op.variables) == ("CreateTweet", "POST", {"tweet_text": "hi"})
-    assert credentials(request)["X_CLI_COOKIES"] == "auth_token=a1; ct0=c0"
+    assert credentials(request)["XSCRAPE_COOKIES"] == "auth_token=a1; ct0=c0"
 
 
 def test_not_graphql_and_errors():
@@ -63,11 +63,11 @@ def test_not_graphql_and_errors():
 
 def test_env_file_round_trip(tmp_path, monkeypatch):
     env = tmp_path / ".env"
-    env.write_text("X_CLI_BEARER=old\nOTHER=1\n")
+    env.write_text("XSCRAPE_BEARER=old\nOTHER=1\n")
     update_env_file(env, credentials(parse_curl(get_curl())))
     assert "OTHER=1" in env.read_text()
     assert env.stat().st_mode & 0o777 == 0o600
-    monkeypatch.setenv("X_CLI_ENV_FILE", str(env))
+    monkeypatch.setenv("XSCRAPE_ENV_FILE", str(env))
     settings = Settings.load()
     assert settings.cookies["auth_token"] == "a1" and settings.csrf_token == "c0"
     assert (settings.bearer, settings.user_agent) == ("BEARER123", "UA 1")

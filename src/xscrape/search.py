@@ -7,16 +7,16 @@ from collections.abc import Callable
 from enum import StrEnum
 from urllib.parse import urlencode
 
-from x_cli import operations
-from x_cli.client import BASE
-from x_cli.client import XClient
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.models import User
-from x_cli.parser import Page
-from x_cli.timelines import T
-from x_cli.timelines import dig
-from x_cli.timelines import paginate
+from xscrape import operations
+from xscrape.client import BASE
+from xscrape.client import XClient
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.models import User
+from xscrape.parser import Page
+from xscrape.timelines import T
+from xscrape.timelines import dig
+from xscrape.timelines import paginate
 
 PAGE_SIZE = 20  # what the web app asks for
 

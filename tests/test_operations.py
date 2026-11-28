@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from x_cli import operations
-from x_cli.errors import ConfigError
-from x_cli.operations import Operation
+from xscrape import operations
+from xscrape.errors import ConfigError
+from xscrape.operations import Operation
 
 OP = Operation("SearchTimeline", "Q1", features={"f": True}, variables={"count": 20})
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from x_cli.search import search
+from xscrape.search import search
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -59,8 +59,8 @@ def test_product(product, tab):
 
 
 def test_imported_cursor_is_not_reused(monkeypatch):
-    from x_cli import operations
-    from x_cli.operations import Operation
+    from xscrape import operations
+    from xscrape.operations import Operation
 
     operations.save(Operation("SearchTimeline", "Q1", variables={"rawQuery": "old", "cursor": "STALE", "extra": 1}))
     client = FakeClient(page("search_page3"))
@@ -70,8 +70,8 @@ def test_imported_cursor_is_not_reused(monkeypatch):
 
 
 def test_people_and_lists():
-    from x_cli.search import search_lists
-    from x_cli.search import search_users
+    from xscrape.search import search_lists
+    from xscrape.search import search_users
 
     async def collect(results):
         return [item.id async for item in results]

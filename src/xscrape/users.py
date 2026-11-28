@@ -10,21 +10,21 @@ from collections.abc import Iterable
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from x_cli import operations
-from x_cli.client import BASE
-from x_cli.client import XClient
-from x_cli.downloader import with_media
-from x_cli.errors import NotFoundError
-from x_cli.models import AccountAbout
-from x_cli.models import Tweet
-from x_cli.models import User
-from x_cli.parser import parse_about
-from x_cli.parser import parse_user
-from x_cli.timelines import dig
-from x_cli.timelines import paginate
+from xscrape import operations
+from xscrape.client import BASE
+from xscrape.client import XClient
+from xscrape.downloader import with_media
+from xscrape.errors import NotFoundError
+from xscrape.models import AccountAbout
+from xscrape.models import Tweet
+from xscrape.models import User
+from xscrape.parser import parse_about
+from xscrape.parser import parse_user
+from xscrape.timelines import dig
+from xscrape.timelines import paginate
 
 if TYPE_CHECKING:
-    from x_cli.cache import Cache
+    from xscrape.cache import Cache
 
 log = logging.getLogger(__name__)
 PAGE_SIZE = 20  # what the web app asks for

@@ -8,13 +8,13 @@ from collections.abc import Callable
 from typing import Any
 from typing import TypeVar
 
-from x_cli.client import XClient
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.models import User
-from x_cli.operations import Operation
-from x_cli.parser import Page
-from x_cli.parser import parse_timeline
+from xscrape.client import XClient
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.models import User
+from xscrape.operations import Operation
+from xscrape.parser import Page
+from xscrape.parser import parse_timeline
 
 log = logging.getLogger(__name__)
 T = TypeVar("T", Tweet, User, TwitterList)

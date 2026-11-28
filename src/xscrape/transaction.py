@@ -3,7 +3,7 @@
 The web app signs each request with a value computed from the method, the path, the time, a key of the home page
 (``<meta name="twitter-site-verification">``), an animation drawn in the home page's SVGs, and indices read from
 its ``ondemand.s`` script. The computation is done by the XClientTransaction library
-(https://github.com/iSarabjitDhiman/XClientTransaction); x-cli only fetches its inputs, through its own session.
+(https://github.com/iSarabjitDhiman/XClientTransaction); xscrape only fetches its inputs, through its own session.
 
 The ``ondemand.s`` script can be kept on disk between runs (:class:`OndemandCache`): its URL names its content
 (``ondemand.s.<hash>a.js``), so a saved copy is valid until x.com names another one; it is still downloaded again
@@ -25,7 +25,7 @@ import bs4
 from x_client_transaction import ClientTransaction
 from x_client_transaction.utils import get_ondemand_file_url
 
-from x_cli.errors import XError
+from xscrape.errors import XError
 
 log = logging.getLogger(__name__)
 ONDEMAND_MAX_AGE = 24 * 3600.0  # seconds

@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from x_cli.errors import NotFoundError
-from x_cli.models import User
-from x_cli.users import clean_username
-from x_cli.users import followers
-from x_cli.users import following
-from x_cli.users import get_user
-from x_cli.users import user_tweets
+from xscrape.errors import NotFoundError
+from xscrape.models import User
+from xscrape.users import clean_username
+from xscrape.users import followers
+from xscrape.users import following
+from xscrape.users import get_user
+from xscrape.users import user_tweets
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -117,7 +117,7 @@ def test_only_the_account_tweets_and_filtered_pages_do_not_end_the_timeline():
 
 
 def test_username_resolved_from_the_cache(tmp_path):
-    from x_cli.cache import Cache
+    from xscrape.cache import Cache
 
     async def go():
         async with Cache(tmp_path / "cache.db") as cache:
@@ -133,7 +133,7 @@ def test_username_resolved_from_the_cache(tmp_path):
 
 
 def test_user_media_falls_back_to_the_posts_tab_when_the_media_tab_is_empty(caplog):
-    from x_cli.users import user_media
+    from xscrape.users import user_media
 
     empty = {
         "user": {
@@ -165,7 +165,7 @@ def test_user_media_falls_back_to_the_posts_tab_when_the_media_tab_is_empty(capl
 
 
 def test_user_media_uses_the_media_tab_when_it_has_tweets():
-    from x_cli.users import user_media
+    from xscrape.users import user_media
 
     client = FakeClient(fixture("user_tweets_page1"))
 
@@ -210,7 +210,7 @@ def test_get_about():
     from datetime import UTC
     from datetime import datetime
 
-    from x_cli.users import get_about
+    from xscrape.users import get_about
 
     client = FakeClient(fixture("about_account"))
     about = asyncio.run(get_about(client, "https://x.com/user1"))
@@ -234,7 +234,7 @@ def test_get_about():
 
 
 def test_get_about_edge_cases():
-    from x_cli.users import get_about
+    from xscrape.users import get_about
 
     answer = fixture("about_account")
     result = answer["user_result_by_screen_name"]["result"]
@@ -265,7 +265,7 @@ def test_get_about_edge_cases():
     ],
 )
 def test_user_id_of(value, expected):
-    from x_cli.users import user_id_of
+    from xscrape.users import user_id_of
 
     assert user_id_of(value) == expected
 
@@ -280,9 +280,9 @@ def test_get_user_by_id():
 
 
 def test_resolve_by_id_uses_the_cache_and_about_by_id(tmp_path):
-    from x_cli.cache import Cache
-    from x_cli.users import get_about
-    from x_cli.users import resolve_user
+    from xscrape.cache import Cache
+    from xscrape.users import get_about
+    from xscrape.users import resolve_user
 
     async def go():
         async with Cache(tmp_path / "cache.db") as cache:
@@ -303,7 +303,7 @@ def test_resolve_by_id_uses_the_cache_and_about_by_id(tmp_path):
 
 
 def test_get_users_mixes_usernames_and_ids_in_order():
-    from x_cli.users import get_users
+    from xscrape.users import get_users
 
     profile = fixture("user_by_screen_name")["user"]["result"]
     other = json.loads(json.dumps(profile))
@@ -325,7 +325,7 @@ def test_get_users_mixes_usernames_and_ids_in_order():
 
 
 def test_get_users_batches():
-    from x_cli.users import get_users
+    from xscrape.users import get_users
 
     profile = fixture("user_by_screen_name")["user"]["result"]
     client = FakeClient(*[{"users": [{"result": profile}] * 2}] * 2, {"users": [{"result": profile}]})

@@ -1,8 +1,8 @@
 """Live smoke tests against x.com, deselected by default: run them with `pytest -m live`.
 
-They use your session (X_CLI_COOKIES, or the cookies of Chrome then Firefox / of the browser named by
-`X_CLI_BROWSER`) and the
-operations imported with `x-cli config import-curl`, and are skipped without them.
+They use your session (XSCRAPE_COOKIES, or the cookies of Chrome then Firefox / of the browser named by
+`XSCRAPE_BROWSER`) and the
+operations imported with `xscrape config import-curl`, and are skipped without them.
 """
 
 import asyncio
@@ -10,13 +10,13 @@ import os
 
 import pytest
 
-from x_cli import operations
-from x_cli.client import XClient
-from x_cli.config import Settings
-from x_cli.errors import ConfigError
-from x_cli.search import search
-from x_cli.users import get_user
-from x_cli.users import user_tweets
+from xscrape import operations
+from xscrape.client import XClient
+from xscrape.config import Settings
+from xscrape.errors import ConfigError
+from xscrape.search import search
+from xscrape.users import get_user
+from xscrape.users import user_tweets
 
 pytestmark = pytest.mark.live
 
@@ -28,7 +28,7 @@ def isolated():
 
 def _settings() -> Settings:
     try:
-        return Settings.load(os.environ.get("X_CLI_BROWSER", "auto"))
+        return Settings.load(os.environ.get("XSCRAPE_BROWSER", "auto"))
     except ConfigError as exc:
         pytest.skip(str(exc))
 
@@ -44,7 +44,7 @@ def test_live_bearer_token():
 def test_live_imported_operations():
     known = operations.all_operations()
     if not known:
-        pytest.skip("no operation imported yet (x-cli config import-curl FILE)")
+        pytest.skip("no operation imported yet (xscrape config import-curl FILE)")
 
     async def go():
         async with XClient(_settings()) as client:
@@ -75,8 +75,8 @@ def test_live_user_and_tweets():
 
 
 def test_live_tabs_and_download(tmp_path):
-    from x_cli.downloader import Downloader
-    from x_cli.downloader import jobs_from
+    from xscrape.downloader import Downloader
+    from xscrape.downloader import jobs_from
 
     async def go():
         async with XClient(_settings()) as client:
@@ -92,7 +92,7 @@ def test_live_tabs_and_download(tmp_path):
 
 
 def test_live_following():
-    from x_cli.users import following
+    from xscrape.users import following
 
     async def go():
         async with XClient(_settings()) as client:
@@ -104,8 +104,8 @@ def test_live_following():
 
 
 def test_live_tweet_and_replies():
-    from x_cli.tweets import get_tweet
-    from x_cli.tweets import tweet_replies
+    from xscrape.tweets import get_tweet
+    from xscrape.tweets import tweet_replies
 
     nasa_tweet = "https://x.com/NASA/status/2124903027370774900"
 
@@ -121,7 +121,7 @@ def test_live_tweet_and_replies():
 
 
 def test_live_about():
-    from x_cli.users import get_about
+    from xscrape.users import get_about
 
     async def go():
         async with XClient(_settings()) as client:
@@ -133,8 +133,8 @@ def test_live_about():
 
 
 def test_live_batch_lookups():
-    from x_cli.tweets import get_tweets
-    from x_cli.users import get_users
+    from xscrape.tweets import get_tweets
+    from xscrape.users import get_users
 
     async def go():
         async with XClient(_settings()) as client:
@@ -148,7 +148,7 @@ def test_live_batch_lookups():
 
 
 def test_live_retweeters():
-    from x_cli.tweets import tweet_retweeters
+    from xscrape.tweets import tweet_retweeters
 
     async def go():
         async with XClient(_settings()) as client:

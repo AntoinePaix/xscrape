@@ -16,17 +16,17 @@ from typing import Any
 from curl_cffi import requests as cffi
 from curl_cffi.requests.exceptions import RequestException
 
-from x_cli.config import Settings
-from x_cli.errors import AuthError
-from x_cli.errors import NotFoundError
-from x_cli.errors import RateLimitError
-from x_cli.errors import XError
-from x_cli.operations import Operation
-from x_cli.proxies import ProxyPool
-from x_cli.proxies import Rotation
-from x_cli.proxies import mask_proxy
-from x_cli.transaction import OndemandCache
-from x_cli.transaction import TransactionIds
+from xscrape.config import Settings
+from xscrape.errors import AuthError
+from xscrape.errors import NotFoundError
+from xscrape.errors import RateLimitError
+from xscrape.errors import XError
+from xscrape.operations import Operation
+from xscrape.proxies import ProxyPool
+from xscrape.proxies import Rotation
+from xscrape.proxies import mask_proxy
+from xscrape.transaction import OndemandCache
+from xscrape.transaction import TransactionIds
 
 BASE = "https://x.com"
 RETRY_STATUSES = frozenset({500, 502, 503, 504})
@@ -180,10 +180,10 @@ class XClient:
             return self.bearer
         script = MAIN_SCRIPT.search(await self._home())
         if not script:
-            raise XError("Could not find the main script of x.com: set X_CLI_BEARER (see README).")
+            raise XError("Could not find the main script of x.com: set XSCRAPE_BEARER (see README).")
         match = BEARER.search((await self._send("GET", script.group(0))).text or "")
         if not match:
-            raise XError("Could not find the bearer token in x.com's main script: set X_CLI_BEARER (see README).")
+            raise XError("Could not find the bearer token in x.com's main script: set XSCRAPE_BEARER (see README).")
         self.bearer = match.group(1)
         log.debug("Bearer token read from %s", script.group(0))
         return self.bearer
@@ -244,12 +244,12 @@ class XClient:
         if status in (401, 403):
             raise AuthError(
                 f"{name}: HTTP {status}. The session is not accepted: log in to x.com in the browser again, "
-                "or refresh the cookies with `x-cli config import-curl FILE`.",
+                "or refresh the cookies with `xscrape config import-curl FILE`.",
             )
         if status == 404:
             raise NotFoundError(
                 f"{name}: HTTP 404. The query id may be outdated (import a fresh request with "
-                "`x-cli config import-curl FILE`), or x.com refused the x-client-transaction-id.",
+                "`xscrape config import-curl FILE`), or x.com refused the x-client-transaction-id.",
             )
         try:
             payload = resp.json()

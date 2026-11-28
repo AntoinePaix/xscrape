@@ -11,7 +11,7 @@ repos:
         entry: "credential file: never commit .env / .har / .curl / token.json files (they hold sessions and tokens)"
         files: '(^|/)(\.env(\..+)?|[^/]+\.har|[^/]+\.curl|token\.json)$'
         exclude: '(^|/)\.env\.example$'
-      # Specific to x-cli: x.com session cookies pasted into a file (auth_token is 40 hex digits, ct0 longer).
+      # Specific to xscrape: x.com session cookies pasted into a file (auth_token is 40 hex digits, ct0 longer).
       - id: x-session-cookies
         name: x.com session cookies (auth_token, ct0)
         language: pygrep

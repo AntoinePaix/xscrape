@@ -8,15 +8,15 @@ from collections.abc import Iterable
 from collections.abc import Iterator
 from enum import StrEnum
 
-from x_cli import operations
-from x_cli.client import BASE
-from x_cli.client import XClient
-from x_cli.errors import NotFoundError
-from x_cli.models import Tweet
-from x_cli.models import User
-from x_cli.parser import parse_tweet
-from x_cli.timelines import dig
-from x_cli.timelines import paginate
+from xscrape import operations
+from xscrape.client import BASE
+from xscrape.client import XClient
+from xscrape.errors import NotFoundError
+from xscrape.models import Tweet
+from xscrape.models import User
+from xscrape.parser import parse_tweet
+from xscrape.timelines import dig
+from xscrape.timelines import paginate
 
 STATUS_URL = re.compile(r"/status(?:es)?/(\d+)")
 

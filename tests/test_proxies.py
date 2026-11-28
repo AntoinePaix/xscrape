@@ -1,9 +1,9 @@
 import pytest
 
-from x_cli.proxies import ProxyPool
-from x_cli.proxies import load_proxy_file
-from x_cli.proxies import mask_proxy
-from x_cli.proxies import normalize_proxy
+from xscrape.proxies import ProxyPool
+from xscrape.proxies import load_proxy_file
+from xscrape.proxies import mask_proxy
+from xscrape.proxies import normalize_proxy
 
 A = "http://10.0.0.1:8080"
 B = "http://10.0.0.2:8080"

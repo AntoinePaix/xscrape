@@ -1,4 +1,4 @@
-"""Command-line interface: ``x-cli search|user|about|tweets|followers|tweet|replies|list-tweets|download|...``."""
+"""Command-line interface: ``xscrape search|user|about|tweets|followers|tweet|replies|list-tweets|download|...``."""
 
 from __future__ import annotations
 
@@ -28,55 +28,56 @@ from rich.progress import TextColumn
 from rich.progress import TransferSpeedColumn
 from rich.table import Table
 
-from x_cli import __version__
-from x_cli import operations
-from x_cli.cache import Cache
-from x_cli.client import XClient
-from x_cli.config import Settings
-from x_cli.config import cache_path
-from x_cli.config import dotenv_candidates
-from x_cli.config import load_env
-from x_cli.config import ondemand_dir
-from x_cli.config import parse_cookies
-from x_cli.curl_import import credentials
-from x_cli.curl_import import operation as curl_operation
-from x_cli.curl_import import parse_curl
-from x_cli.curl_import import update_env_file
-from x_cli.downloader import Downloader
-from x_cli.downloader import folder_name
-from x_cli.downloader import jobs_from
-from x_cli.downloader import with_media
-from x_cli.errors import XError
-from x_cli.lists import list_id
-from x_cli.lists import list_tweets
-from x_cli.proxies import ProxyPool
-from x_cli.proxies import Rotation
-from x_cli.proxies import load_proxy_file
-from x_cli.proxies import mask_proxy
-from x_cli.search import TWEET_PRODUCTS
-from x_cli.search import Product
-from x_cli.search import search
-from x_cli.search import search_lists
-from x_cli.search import search_users
-from x_cli.timelines import T
-from x_cli.transaction import OndemandCache
-from x_cli.tweets import ReplySort
-from x_cli.tweets import get_tweet
-from x_cli.tweets import get_tweets
-from x_cli.tweets import tweet_id
-from x_cli.tweets import tweet_replies
-from x_cli.tweets import tweet_retweeters
-from x_cli.users import Tab
-from x_cli.users import followers
-from x_cli.users import following
-from x_cli.users import get_about
-from x_cli.users import get_user
-from x_cli.users import get_users
-from x_cli.users import resolve_user
-from x_cli.users import user_media
-from x_cli.users import user_tweets
+from xscrape import __version__
+from xscrape import operations
+from xscrape.cache import Cache
+from xscrape.client import XClient
+from xscrape.config import Settings
+from xscrape.config import cache_path
+from xscrape.config import dotenv_candidates
+from xscrape.config import load_env
+from xscrape.config import migrate_old_dirs
+from xscrape.config import ondemand_dir
+from xscrape.config import parse_cookies
+from xscrape.curl_import import credentials
+from xscrape.curl_import import operation as curl_operation
+from xscrape.curl_import import parse_curl
+from xscrape.curl_import import update_env_file
+from xscrape.downloader import Downloader
+from xscrape.downloader import folder_name
+from xscrape.downloader import jobs_from
+from xscrape.downloader import with_media
+from xscrape.errors import XError
+from xscrape.lists import list_id
+from xscrape.lists import list_tweets
+from xscrape.proxies import ProxyPool
+from xscrape.proxies import Rotation
+from xscrape.proxies import load_proxy_file
+from xscrape.proxies import mask_proxy
+from xscrape.search import TWEET_PRODUCTS
+from xscrape.search import Product
+from xscrape.search import search
+from xscrape.search import search_lists
+from xscrape.search import search_users
+from xscrape.timelines import T
+from xscrape.transaction import OndemandCache
+from xscrape.tweets import ReplySort
+from xscrape.tweets import get_tweet
+from xscrape.tweets import get_tweets
+from xscrape.tweets import tweet_id
+from xscrape.tweets import tweet_replies
+from xscrape.tweets import tweet_retweeters
+from xscrape.users import Tab
+from xscrape.users import followers
+from xscrape.users import following
+from xscrape.users import get_about
+from xscrape.users import get_user
+from xscrape.users import get_users
+from xscrape.users import resolve_user
+from xscrape.users import user_media
+from xscrape.users import user_tweets
 
-log = logging.getLogger("x_cli")
+log = logging.getLogger("xscrape")
 console = Console(stderr=True)
 app = typer.Typer(
     help="Scrape tweets and profiles from the x.com (Twitter) web app with your browser session.",
@@ -108,7 +109,7 @@ BrowserOpt = Annotated[
     Browser,
     typer.Option(
         "--browser",
-        help="Browser whose x.com cookies are used when X_CLI_COOKIES is not set; auto: Chrome, then Firefox.",
+        help="Browser whose x.com cookies are used when XSCRAPE_COOKIES is not set; auto: Chrome, then Firefox.",
     ),
 ]
 ProxyOpt = Annotated[
@@ -116,7 +117,7 @@ ProxyOpt = Annotated[
     typer.Option(
         "--proxy",
         "-x",
-        envvar="X_CLI_PROXY",
+        envvar=["XSCRAPE_PROXY", "X_CLI_PROXY"],  # X_CLI_*: the former name of the project
         help=(
             "Proxy to use; repeat for several (the first working one is kept). Formats: "
             "scheme://\\[user:pass@]host:port (http, https, socks4, socks5, socks5h), host:port or host:port:user:pass."
@@ -128,7 +129,7 @@ ProxyFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--proxy-file",
-        envvar="X_CLI_PROXY_FILE",
+        envvar=["XSCRAPE_PROXY_FILE", "X_CLI_PROXY_FILE"],
         exists=True,
         dir_okay=False,
         readable=True,
@@ -237,7 +238,7 @@ def _run(net: Network, work: Callable[[XClient, Cache], Awaitable[None]]) -> Non
 
 @app.command()
 def raw(
-    name: Annotated[str, typer.Argument(help="GraphQL operation, e.g. SearchTimeline (see `x-cli config show`).")],
+    name: Annotated[str, typer.Argument(help="GraphQL operation, e.g. SearchTimeline (see `xscrape config show`).")],
     variables: Annotated[
         str | None,
         typer.Option(
@@ -867,6 +868,7 @@ def config_import_curl(
     env_file: Annotated[Path, typer.Option("--env-file", help="`.env` file to update.")] = Path(".env"),
 ) -> None:
     """Save the session (cookies, bearer token) and the GraphQL operation of a request copied as cURL."""
+    _setup_logging(0, False)
     try:
         request = parse_curl(curl_file.read_text(encoding="utf-8"))
         found = credentials(request)
@@ -877,7 +879,7 @@ def config_import_curl(
     except XError as exc:
         console.print(f"[red]Error:[/] {exc}")
         raise typer.Exit(1) from None
-    names = ", ".join(sorted(parse_cookies(found["X_CLI_COOKIES"])))
+    names = ", ".join(sorted(parse_cookies(found["XSCRAPE_COOKIES"])))
     console.print(f"[green]Updated {env_file}:[/] {', '.join(found)} (cookies: {names})")
     if op:
         console.print(
@@ -890,14 +892,15 @@ def config_import_curl(
 @config_app.command("show")
 def config_show() -> None:
     """Show where the session comes from and which GraphQL operations are known (secrets are not shown)."""
+    _setup_logging(0, False)  # warnings about old X_CLI_* variables
     env = load_env()
     files = [str(p) for p in dotenv_candidates() if p.is_file()]
     console.print(f"[bold].env files:[/] {', '.join(files) or 'none'}")
-    if env.get("X_CLI_COOKIES"):
-        console.print(f"[bold]Cookies:[/] X_CLI_COOKIES ({', '.join(sorted(parse_cookies(env['X_CLI_COOKIES'])))})")
+    if env.get("XSCRAPE_COOKIES"):
+        console.print(f"[bold]Cookies:[/] XSCRAPE_COOKIES ({', '.join(sorted(parse_cookies(env['XSCRAPE_COOKIES'])))})")
     else:
         console.print("[bold]Cookies:[/] read from the browser (--browser; by default Chrome, then Firefox)")
-    bearer = "X_CLI_BEARER" if env.get("X_CLI_BEARER") else "read from x.com's main script"
+    bearer = "XSCRAPE_BEARER" if env.get("XSCRAPE_BEARER") else "read from x.com's main script"
     console.print(f"[bold]Bearer token:[/] {bearer}")
     table = Table(title="GraphQL operations")
     for column in ("Name", "Method", "Query id", "Features"):
@@ -908,6 +911,8 @@ def config_show() -> None:
 
 
 def _run_cache(work: Callable[[Cache], Awaitable[None]]) -> None:
+    _setup_logging(0, False)
+
     async def main() -> None:
         async with Cache(cache_path()) as cache:
             await work(cache)
@@ -976,7 +981,7 @@ def cache_clear(yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not as
 
 def _version(value: bool) -> None:
     if value:
-        typer.echo(f"x-cli {__version__}")
+        typer.echo(f"xscrape {__version__}")
         raise typer.Exit()
 
 
@@ -987,7 +992,7 @@ def _root(
         typer.Option("--version", callback=_version, is_eager=True, help="Show version and exit."),
     ] = False,
 ) -> None:
-    pass
+    migrate_old_dirs()  # before any command reads the saved operations of x-cli
 
 
 def main() -> None:

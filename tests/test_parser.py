@@ -5,9 +5,9 @@ from datetime import UTC
 from datetime import datetime
 from pathlib import Path
 
-from x_cli.parser import parse_timeline
-from x_cli.parser import parse_tweet
-from x_cli.parser import parse_user
+from xscrape.parser import parse_timeline
+from xscrape.parser import parse_tweet
+from xscrape.parser import parse_user
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

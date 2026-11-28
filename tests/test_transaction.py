@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-from x_cli.errors import XError
-from x_cli.transaction import TransactionIds
+from xscrape.errors import XError
+from xscrape.transaction import TransactionIds
 
 KEY = bytes(range(10, 58))  # the 48 bytes of twitter-site-verification
 ONDEMAND_URL = "https://abs.twimg.com/responsive-web/client-web/ondemand.s.0a1b2ca.js"
@@ -55,7 +55,7 @@ def test_ondemand_cache_round_trip_age_and_cleanup(tmp_path):
     import asyncio
     import os
 
-    from x_cli.transaction import OndemandCache
+    from xscrape.transaction import OndemandCache
 
     cache = OndemandCache(tmp_path / "ondemand", max_age=3600)
     newer = "https://abs.twimg.com/responsive-web/client-web/ondemand.s.ffff00a.js"
@@ -84,7 +84,7 @@ def test_ondemand_cache_round_trip_age_and_cleanup(tmp_path):
 def test_ondemand_cache_never_fails_a_run(tmp_path):
     import asyncio
 
-    from x_cli.transaction import OndemandCache
+    from xscrape.transaction import OndemandCache
 
     blocker = tmp_path / "file"
     blocker.write_text("")

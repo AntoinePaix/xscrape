@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from x_cli.errors import NotFoundError
-from x_cli.lists import list_id
-from x_cli.lists import list_tweets
-from x_cli.models import TwitterList
-from x_cli.tweets import ReplySort
-from x_cli.tweets import get_tweet
-from x_cli.tweets import tweet_id
-from x_cli.tweets import tweet_replies
+from xscrape.errors import NotFoundError
+from xscrape.lists import list_id
+from xscrape.lists import list_tweets
+from xscrape.models import TwitterList
+from xscrape.tweets import ReplySort
+from xscrape.tweets import get_tweet
+from xscrape.tweets import tweet_id
+from xscrape.tweets import tweet_replies
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -107,7 +107,7 @@ def test_list_tweets():
 
 
 def test_get_tweets_in_batches_in_order_with_missing_ones():
-    from x_cli.tweets import get_tweets
+    from xscrape.tweets import get_tweets
 
     def answer(ids):
         tweet = fixture("tweet_result")["tweetResult"]["result"]
@@ -135,7 +135,7 @@ def test_get_tweets_in_batches_in_order_with_missing_ones():
 
 
 def test_get_tweets_refuses_a_bad_id_before_any_request():
-    from x_cli.tweets import get_tweets
+    from xscrape.tweets import get_tweets
 
     client = FakeClient()
 
@@ -148,7 +148,7 @@ def test_get_tweets_refuses_a_bad_id_before_any_request():
 
 
 def test_retweeters():
-    from x_cli.tweets import tweet_retweeters
+    from xscrape.tweets import tweet_retweeters
 
     client = FakeClient(fixture("retweeters_page1"), fixture("retweeters_page2"))
     assert asyncio.run(collect(tweet_retweeters(client, "https://x.com/user1/status/4001"))) == ["101", "102"]

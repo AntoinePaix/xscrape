@@ -2,8 +2,8 @@
 
 The web app calls ``/i/api/graphql/<query id>/<name>`` with ``variables`` (what to fetch), ``features`` and
 sometimes ``fieldToggles`` (flags of its current build). X changes the query ids and the flags with each release,
-so they are not only built in: ``x-cli config import-curl`` saves the ones of a captured request to
-``~/.config/x-cli/operations.json``, which overrides the built-in ones.
+so they are not only built in: ``xscrape config import-curl`` saves the ones of a captured request to
+``~/.config/xscrape/operations.json``, which overrides the built-in ones.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from dataclasses import field
 from pathlib import Path
 from typing import Any
 
-from x_cli.config import CONFIG_DIR
-from x_cli.errors import ConfigError
+from xscrape.config import CONFIG_DIR
+from xscrape.errors import ConfigError
 
 OPERATIONS_FILE = CONFIG_DIR / "operations.json"
 
@@ -55,7 +55,7 @@ def _dumps(value: Any) -> str:
 
 
 # Built-in operations, from requests captured in the web app (see the README, "Adding an operation"). An import
-# with `x-cli config import-curl` replaces them, for when x.com changes its query ids or feature flags.
+# with `xscrape config import-curl` replaces them, for when x.com changes its query ids or feature flags.
 BUILTIN: dict[str, Operation] = {
     "SearchTimeline": Operation(
         name="SearchTimeline",
@@ -934,6 +934,6 @@ def get(name: str, path: Path | None = None) -> Operation:
         known = ", ".join(sorted(operations)) or "none yet"
         raise ConfigError(
             f"Unknown GraphQL operation {name!r} (known: {known}). Copy a request of the web app that uses it "
-            "as cURL and run `x-cli config import-curl FILE`.",
+            "as cURL and run `xscrape config import-curl FILE`.",
         )
     return operations[name]

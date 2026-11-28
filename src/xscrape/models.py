@@ -1,6 +1,6 @@
-"""What x-cli returns: tweets, users, lists and media, independent of the shape of x.com's raw JSON.
+"""What xscrape returns: tweets, users, lists and media, independent of the shape of x.com's raw JSON.
 
-``x_cli.parser`` builds them from the GraphQL answers.
+``xscrape.parser`` builds them from the GraphQL answers.
 """
 
 from __future__ import annotations

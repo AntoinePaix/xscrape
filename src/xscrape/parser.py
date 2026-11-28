@@ -18,11 +18,11 @@ from datetime import UTC
 from datetime import datetime
 from typing import Any
 
-from x_cli.models import AccountAbout
-from x_cli.models import Media
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.models import User
+from xscrape.models import AccountAbout
+from xscrape.models import Media
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.models import User
 
 TWITTER_DATE = "%a %b %d %H:%M:%S %z %Y"  # Mon Nov 23 17:11:36 +0000 2026
 

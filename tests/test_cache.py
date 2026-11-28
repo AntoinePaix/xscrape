@@ -2,10 +2,10 @@ import asyncio
 from datetime import UTC
 from datetime import datetime
 
-from x_cli.cache import Cache
-from x_cli.models import Tweet
-from x_cli.models import TwitterList
-from x_cli.models import User
+from xscrape.cache import Cache
+from xscrape.models import Tweet
+from xscrape.models import TwitterList
+from xscrape.models import User
 
 ALICE = User(
     id="101",

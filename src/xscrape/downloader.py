@@ -21,9 +21,9 @@ from urllib.parse import urlsplit
 import aiofiles
 from rich.progress import Progress
 
-from x_cli.client import XClient
-from x_cli.models import Media
-from x_cli.models import Tweet
+from xscrape.client import XClient
+from xscrape.models import Media
+from xscrape.models import Tweet
 
 KNOWN_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4"}
 

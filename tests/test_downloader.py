@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from x_cli.downloader import Downloader
-from x_cli.downloader import DownloadJob
-from x_cli.downloader import jobs_for
-from x_cli.downloader import jobs_from
-from x_cli.models import Media
-from x_cli.models import Tweet
+from xscrape.downloader import Downloader
+from xscrape.downloader import DownloadJob
+from xscrape.downloader import jobs_for
+from xscrape.downloader import jobs_from
+from xscrape.models import Media
+from xscrape.models import Tweet
 
 PHOTO = Media(kind="photo", url="https://pbs.twimg.com/media/P.jpg?name=orig")
 VIDEO = Media(kind="video", url="https://video.twimg.com/amplify_video/1/vid/720x1280/V.mp4?tag=14")
@@ -133,13 +133,13 @@ def test_concurrency_must_be_positive():
     ],
 )
 def test_folder_name(query, name):
-    from x_cli.downloader import folder_name
+    from xscrape.downloader import folder_name
 
     assert folder_name(query) == name
 
 
 def test_with_media_keeps_tweets_with_files_up_to_the_limit():
-    from x_cli.downloader import with_media
+    from xscrape.downloader import with_media
 
     items = [
         Tweet(id="1"),

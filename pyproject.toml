@@ -1,5 +1,5 @@
 [project]
-name = "x-cli"
+name = "xscrape"
 version = "0.1.0"
 description = "Scrape tweets and profiles from the x.com (Twitter) web app with your browser session."
 readme = "README.md"
@@ -19,11 +19,11 @@ dependencies = [
 ]
 
 [project.scripts]
-x-cli = "x_cli.cli:main"
+xscrape = "xscrape.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/AntoinePaix/x-cli"
-Issues = "https://github.com/AntoinePaix/x-cli/issues"
+Homepage = "https://github.com/AntoinePaix/xscrape"
+Issues = "https://github.com/AntoinePaix/xscrape/issues"
 
 [dependency-groups]
 dev = [

@@ -12,8 +12,8 @@ from typing import Any
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
 
-from x_cli.errors import ConfigError
-from x_cli.operations import Operation
+from xscrape.errors import ConfigError
+from xscrape.operations import Operation
 
 GRAPHQL_PATH = re.compile(r"/i/api/graphql/(?P<query_id>[\w-]+)/(?P<name>\w+)")
 
@@ -59,17 +59,17 @@ def parse_curl(text: str) -> CurlRequest:
 
 
 def credentials(request: CurlRequest) -> dict[str, str]:
-    """The ``X_CLI_*`` settings of the request: cookies, bearer token and user agent."""
+    """The ``XSCRAPE_*`` settings of the request: cookies, bearer token and user agent."""
     found: dict[str, str] = {}
     cookies = "; ".join(c.strip("; ") for c in request.cookies if c)
     if not cookies:
         raise ConfigError("No cookie found in the curl command (-H 'cookie: …' or -b).")
-    found["X_CLI_COOKIES"] = cookies
+    found["XSCRAPE_COOKIES"] = cookies
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
-        found["X_CLI_BEARER"] = auth.split(None, 1)[1]
+        found["XSCRAPE_BEARER"] = auth.split(None, 1)[1]
     if request.headers.get("user-agent"):
-        found["X_CLI_USER_AGENT"] = request.headers["user-agent"]
+        found["XSCRAPE_USER_AGENT"] = request.headers["user-agent"]
     return found
 
 
