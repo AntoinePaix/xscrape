@@ -3,6 +3,11 @@
 [![CI](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml/badge.svg)](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/xscrape)](https://pypi.org/project/xscrape/)
 [![Python](https://img.shields.io/pypi/pyversions/xscrape)](https://pypi.org/project/xscrape/)
+[![License](https://img.shields.io/pypi/l/xscrape)](https://github.com/AntoinePaix/xscrape/blob/main/LICENSE)
+[![Typed](https://img.shields.io/pypi/types/xscrape)](https://pypi.org/project/xscrape/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
 
 `xscrape` is a Python package and command-line tool that scrapes tweets and profiles from the x.com (Twitter) web
 app, with the session of your browser.
