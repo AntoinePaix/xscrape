@@ -17,6 +17,13 @@ repos:
         language: pygrep
         entry: '(auth_token|ct0)=[0-9a-f]{32,}'
         types: [text]
+      # Type check of the package (the wheel says "Typed"): the configuration is in pyproject.toml.
+      - id: mypy
+        name: mypy (type check)
+        language: system
+        entry: uv run --quiet mypy
+        pass_filenames: false
+        types: [python]
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1

@@ -8,6 +8,11 @@ dist/
 venv/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 
 # Secrets and captures (session cookies, captured requests)
 .env

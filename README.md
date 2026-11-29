@@ -503,10 +503,12 @@ reddit-cli, ig-download, xscrape) share the same tooling: [uv](https://docs.astr
 the same GitHub Actions pipeline.
 
 ```bash
-uv sync --all-extras                # project + dev tools (pytest, ruff, pre-commit)
+uv sync --all-extras                # project + dev tools (pytest, ruff, mypy, pre-commit)
 uv run pre-commit install           # once: run the hooks on every commit
 
 uv run pytest                       # offline tests
+uv run pytest --cov                 # with the coverage (fails under 90 %)
+uv run mypy                         # type check (configuration in pyproject.toml)
 uv run pytest -m live               # smoke tests against the real website
 uv run ruff check --fix . && uv run ruff format .
 uv run pre-commit run --all-files   # every hook, as the CI does
@@ -517,9 +519,13 @@ the `uv run` prefix.
 
 - **Pre-commit hooks**: they block `.env` files, `.har` captures and `token.json` files, scan for secrets with
   gitleaks, refuse files over 1 MB, check YAML and TOML files, fix trailing whitespace and final newlines, run
-  `ruff check --fix` and `ruff format`, and keep `uv.lock` in sync with `pyproject.toml`.
+  `ruff check --fix` and `ruff format`, type check the package with mypy, and keep `uv.lock` in sync with
+  `pyproject.toml`.
 - **CI** (`.github/workflows/ci.yml`): on every push to `main` and every pull request, one job runs all the
-  pre-commit hooks, and another runs the offline tests on Python 3.11, 3.12, 3.13 and 3.14.
+  pre-commit hooks (mypy included), and another runs the offline tests with their coverage on Python 3.11, 3.12, 3.13
+  and 3.14; under 90 % of coverage, the CI fails.
+- **Dependabot** (`.github/dependabot.yml`): every week, one pull request for new versions of the GitHub actions and
+  one for the Python dependencies, each checked by the CI before you merge it.
 - **Code style**: ruff with 120-character lines, one import per line and absolute imports only (see
   `pyproject.toml`).
 

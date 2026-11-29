@@ -172,7 +172,7 @@ class Cache:
     async def rows(self, search: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
         """Rows of ``users``, most recently seen first; ``search`` filters on (part of) the username or the name."""
         await self.flush()
-        sql, params = "SELECT * FROM users", []
+        sql, params = "SELECT * FROM users", list[Any]()
         if search:
             sql += " WHERE username LIKE ? OR name LIKE ?"
             params += [f"%{search}%"] * 2

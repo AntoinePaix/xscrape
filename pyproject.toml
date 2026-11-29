@@ -46,9 +46,12 @@ Issues = "https://github.com/AntoinePaix/xscrape/issues"
 
 [dependency-groups]
 dev = [
+    "mypy>=1.18",
     "pre-commit>=4.7",
     "pytest>=9.2",
+    "pytest-cov>=7",
     "ruff>=0.17.6",
+    "types-aiofiles>=24.1",
 ]
 
 [tool.uv.build-backend]
@@ -64,6 +67,28 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 addopts = "-m 'not live'"
 markers = ["live: hits the live x.com website with your session (run with `-m live`)"]
+
+[tool.mypy]
+files = ["src/xscrape"]
+python_version = "3.11"
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# libraries without type hints
+module = ["browser_cookie3", "x_client_transaction", "x_client_transaction.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["xscrape"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 90
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
 [tool.ruff]
 line-length = 120

@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 import aiofiles
 from rich.progress import Progress
+from rich.progress import TaskID
 
 from xscrape.client import XClient
 from xscrape.models import Media
@@ -190,7 +191,7 @@ class Downloader:
             if self.progress and task is not None:
                 self.progress.remove_task(task)
 
-    async def _stream(self, url: str, part: Path, task: int | None) -> int:
+    async def _stream(self, url: str, part: Path, task: TaskID | None) -> int:
         async with self.client.stream(url) as response:
             if response.status_code != 200:
                 raise OSError(f"HTTP {response.status_code}")

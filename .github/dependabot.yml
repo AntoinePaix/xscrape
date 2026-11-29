@@ -1,0 +1,18 @@
+# Weekly pull requests for new versions of the GitHub actions and of the Python dependencies (uv.lock):
+# the CI checks each one before it is merged.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]

@@ -318,12 +318,11 @@ def search_command(
 
     async def work(client: XClient, cache: Cache) -> None:
         if product == Product.people:
-            results, kind = search_users(client, query, limit=limit), "account"
+            await _write_lines(_observed(cache, search_users(client, query, limit=limit)), output, "account")
         elif product == Product.lists:
-            results, kind = search_lists(client, query, limit=limit), "list"
+            await _write_lines(_observed(cache, search_lists(client, query, limit=limit)), output, "list")
         else:
-            results, kind = search(client, query, product=product, limit=limit), "tweet"
-        await _write_lines(_observed(cache, results), output, kind)
+            await _write_lines(_observed(cache, search(client, query, product=product, limit=limit)), output, "tweet")
 
     _run(net, work)
 
@@ -690,7 +689,7 @@ def _read_refs(values: list[str] | None, input_file: str | None, hint: str) -> l
 
 
 async def _write_found(
-    results: AsyncIterator[tuple[str, BaseModel | None]],
+    results: AsyncIterator[tuple[str, T | None]],
     cache: Cache,
     output: Path | None,
     kind: str,
@@ -698,7 +697,7 @@ async def _write_found(
     """Write the found items as JSON Lines, warn about the missing ones; exit code 1 if any is missing."""
     missing: list[str] = []
 
-    async def found() -> AsyncIterator[BaseModel]:
+    async def found() -> AsyncIterator[T]:
         async for ref, item in results:
             if item is None:
                 missing.append(ref)

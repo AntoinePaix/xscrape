@@ -77,7 +77,7 @@ class XClient:
         # A logged-in session should keep one address: stick to a proxy until it fails.
         self.proxies = proxies if isinstance(proxies, ProxyPool) else ProxyPool(proxies or (), rotation=Rotation.sticky)
         if session is None:
-            session = cffi.AsyncSession(impersonate=impersonate, timeout=timeout)  # type: ignore[arg-type]
+            session = cffi.AsyncSession(impersonate=impersonate, timeout=timeout)
             for name, value in settings.cookies.items():
                 session.cookies.set(name, value, domain=".x.com")
         self.session = session
