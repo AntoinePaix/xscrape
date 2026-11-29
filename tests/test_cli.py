@@ -539,9 +539,3 @@ def test_browser_defaults_to_auto(monkeypatch):
     runner.invoke(app, ["raw", "SearchTimeline"])
     runner.invoke(app, ["raw", "SearchTimeline", "--browser", "firefox"])
     assert seen == ["auto", "firefox"]
-
-
-def test_old_proxy_variable(monkeypatch, session):
-    monkeypatch.setenv("X_CLI_PROXY", "ftp://host:21")  # the former name is still read: here, refused as invalid
-    result = runner.invoke(app, ["raw", "SearchTimeline"])
-    assert result.exit_code == 2 and "Invalid proxy scheme" in plain_output(result)

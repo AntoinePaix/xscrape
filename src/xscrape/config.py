@@ -3,9 +3,6 @@
 Lookup order for the ``.env`` file: ``$XSCRAPE_ENV_FILE``, ``./.env``, ``~/.config/xscrape/.env``.
 Real environment variables always win. Without ``XSCRAPE_COOKIES``, the cookies are read from a browser: Chrome,
 then Firefox by default (``auto``).
-
-The project was called x-cli: its ``X_CLI_*`` variables are still read (``XSCRAPE_*`` win), with a warning, and its
-``~/.config/x-cli`` and ``~/.cache/x-cli`` folders are renamed to the new ones on first use.
 """
 
 from __future__ import annotations
@@ -21,12 +18,8 @@ from xscrape.errors import ConfigError
 log = logging.getLogger(__name__)
 
 PREFIX = "XSCRAPE_"
-OLD_PREFIX = "X_CLI_"  # the variables of x-cli, the former name of the project
 CONFIG_DIR = Path.home() / ".config" / "xscrape"
 CACHE_DIR = Path.home() / ".cache" / "xscrape"  # the SQLite cache of users; $XSCRAPE_CACHE_DIR overrides it
-OLD_CONFIG_DIR = Path.home() / ".config" / "x-cli"
-OLD_CACHE_DIR = Path.home() / ".cache" / "x-cli"
-_warned: set[str] = set()
 BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "librewolf", "safari")
 AUTO_BROWSERS = ("chrome", "firefox")  # tried in this order by browser="auto"
 REQUIRED_COOKIES = ("auth_token", "ct0")  # session, and the CSRF token echoed in x-csrf-token
@@ -48,50 +41,20 @@ def _parse_dotenv(text: str) -> dict[str, str]:
 
 def dotenv_candidates() -> list[Path]:
     paths = []
-    env_file = os.environ.get(f"{PREFIX}ENV_FILE") or os.environ.get(f"{OLD_PREFIX}ENV_FILE")
-    if env_file:
-        paths.append(Path(env_file))
+    if os.environ.get(f"{PREFIX}ENV_FILE"):
+        paths.append(Path(os.environ[f"{PREFIX}ENV_FILE"]))
     paths += [Path.cwd() / ".env", CONFIG_DIR / ".env"]
     return paths
 
 
-def _ours(values: dict[str, str], where: str) -> dict[str, str]:
-    """The ``XSCRAPE_*`` values of ``values``; an old ``X_CLI_*`` name counts as the new one when that is unset."""
-    found = {k: v for k, v in values.items() if k.startswith(PREFIX)}
-    for key, value in values.items():
-        if key.startswith(OLD_PREFIX):
-            new = PREFIX + key.removeprefix(OLD_PREFIX)
-            found.setdefault(new, value)
-            if key not in _warned:
-                _warned.add(key)
-                log.warning(
-                    "%s (%s) is the old name of %s: rename it, the old names will stop working.", key, where, new
-                )
-    return found
-
-
 def load_env() -> dict[str, str]:
     """The ``XSCRAPE_*`` values of the ``.env`` files and of the environment (the environment wins)."""
-    migrate_old_dirs()
     env: dict[str, str] = {}
     for path in reversed(dotenv_candidates()):  # the first candidate has priority
         if path.is_file():
-            env.update(_ours(_parse_dotenv(path.read_text(encoding="utf-8")), str(path)))
-    env.update(_ours(dict(os.environ), "environment"))
+            env.update(_parse_dotenv(path.read_text(encoding="utf-8")))
+    env.update({k: v for k, v in os.environ.items() if k.startswith(PREFIX)})
     return env
-
-
-def migrate_old_dirs() -> None:
-    """Rename the folders of x-cli to those of xscrape, once: the cache and the saved operations are kept."""
-    for old, new in ((OLD_CONFIG_DIR, CONFIG_DIR), (OLD_CACHE_DIR, CACHE_DIR)):
-        if old.is_dir() and not new.exists():
-            try:
-                new.parent.mkdir(parents=True, exist_ok=True)
-                old.rename(new)
-            except OSError as exc:
-                log.warning("Could not rename %s to %s: %s", old, new, exc)
-            else:
-                log.info("Renamed %s to %s (x-cli is now xscrape).", old, new)
 
 
 def parse_cookies(raw: str) -> dict[str, str]:

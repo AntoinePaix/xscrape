@@ -36,7 +36,6 @@ from xscrape.config import Settings
 from xscrape.config import cache_path
 from xscrape.config import dotenv_candidates
 from xscrape.config import load_env
-from xscrape.config import migrate_old_dirs
 from xscrape.config import ondemand_dir
 from xscrape.config import parse_cookies
 from xscrape.curl_import import credentials
@@ -117,7 +116,7 @@ ProxyOpt = Annotated[
     typer.Option(
         "--proxy",
         "-x",
-        envvar=["XSCRAPE_PROXY", "X_CLI_PROXY"],  # X_CLI_*: the former name of the project
+        envvar="XSCRAPE_PROXY",
         help=(
             "Proxy to use; repeat for several (the first working one is kept). Formats: "
             "scheme://\\[user:pass@]host:port (http, https, socks4, socks5, socks5h), host:port or host:port:user:pass."
@@ -129,7 +128,7 @@ ProxyFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--proxy-file",
-        envvar=["XSCRAPE_PROXY_FILE", "X_CLI_PROXY_FILE"],
+        envvar="XSCRAPE_PROXY_FILE",
         exists=True,
         dir_okay=False,
         readable=True,
@@ -892,7 +891,7 @@ def config_import_curl(
 @config_app.command("show")
 def config_show() -> None:
     """Show where the session comes from and which GraphQL operations are known (secrets are not shown)."""
-    _setup_logging(0, False)  # warnings about old X_CLI_* variables
+    _setup_logging(0, False)
     env = load_env()
     files = [str(p) for p in dotenv_candidates() if p.is_file()]
     console.print(f"[bold].env files:[/] {', '.join(files) or 'none'}")
@@ -992,7 +991,7 @@ def _root(
         typer.Option("--version", callback=_version, is_eager=True, help="Show version and exit."),
     ] = False,
 ) -> None:
-    migrate_old_dirs()  # before any command reads the saved operations of x-cli
+    pass
 
 
 def main() -> None:

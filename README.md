@@ -20,11 +20,6 @@ app, with the session of your browser.
 
 Requires Python 3.11 or later.
 
-> **Renamed from x-cli.** The command is now `xscrape` and the package `xscrape`. The former `X_CLI_*` variables
-> are still read (with a warning; `XSCRAPE_*` win), and the `~/.config/x-cli` and `~/.cache/x-cli` folders are
-> renamed to `~/.config/xscrape` and `~/.cache/xscrape` on the first run, with their cache and saved operations.
-> Rename the variables of your `.env` (`X_CLI_COOKIES` → `XSCRAPE_COOKIES`…): the old names will stop working.
-
 > **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile
 > (posts, replies, reposts, media), followers and following, single tweets and their replies, the tweets of a list, and
 > media downloads work.
