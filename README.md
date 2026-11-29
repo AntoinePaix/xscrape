@@ -1,6 +1,8 @@
 # xscrape
 
 [![CI](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml/badge.svg)](https://github.com/AntoinePaix/xscrape/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/xscrape)](https://pypi.org/project/xscrape/)
+[![Python](https://img.shields.io/pypi/pyversions/xscrape)](https://pypi.org/project/xscrape/)
 
 `xscrape` is a Python package and command-line tool that scrapes tweets and profiles from the x.com (Twitter) web
 app, with the session of your browser.
@@ -35,6 +37,9 @@ Pick one of the options below. They all install the `xscrape` command.
 
 ```bash
 # As a tool, available everywhere:
+uv tool install xscrape
+
+# The latest version from GitHub:
 uv tool install git+https://github.com/AntoinePaix/xscrape
 
 # Or from a clone (runs from the project's own virtual environment):
@@ -49,7 +54,7 @@ uv run xscrape --help
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install git+https://github.com/AntoinePaix/xscrape
+pip install xscrape
 ```
 
 ## Usage
@@ -476,6 +481,28 @@ the `uv run` prefix.
 This repo adds two hooks: captured `*.curl` requests are refused too, and so is any file holding an `auth_token=` or
 `ct0=` cookie value. The live tests use your session and the imported operations, and are skipped without them.
 
+### Releasing
+
+Releases go to [PyPI](https://pypi.org/project/xscrape/) from GitHub Actions (`.github/workflows/release.yml`),
+with PyPI's [Trusted Publishing](https://docs.pypi.org/trusted-publishers/): no token is stored anywhere.
+
+Once, on PyPI (Account settings → Publishing → *Add a new pending publisher*): PyPI project name `xscrape`, owner
+`AntoinePaix`, repository `xscrape`, workflow `release.yml`, environment `pypi`. On GitHub, the `pypi` environment
+(Settings → Environments) can require an approval before each upload.
+
+For each release:
+
+```bash
+# 1. set the version in pyproject.toml (e.g. 0.2.0), then:
+uv lock
+git commit -am "Release 0.2.0"
+git tag v0.2.0
+git push origin main v0.2.0     # the workflow checks the tag against the version, tests, builds and publishes
+```
+
+The workflow stops if the tag does not match the version of `pyproject.toml`, if a test fails, or if a package
+holds a `.env`, `.har` or `.curl` file.
+
 ### Repository layout
 
 ```
@@ -504,4 +531,4 @@ tests/              # pytest suite (fixtures: made-up answers in x.com's shape),
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/AntoinePaix/xscrape/blob/main/LICENSE)

@@ -1,0 +1,56 @@
+name: Release
+
+# Publishes to PyPI when a version tag is pushed: git tag v0.1.0 && git push origin v0.1.0
+# No token: PyPI's Trusted Publishing recognises this workflow (see README, "Releasing").
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: The tag matches the version of pyproject.toml
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version of pyproject.toml"
+            exit 1
+          fi
+      - run: uv sync --locked
+      - run: uv run pytest
+      - run: uv build
+      - name: No session or captured request in the packages
+        run: |
+          for package in dist/*; do
+            if { unzip -l "$package" 2>/dev/null || tar tzf "$package"; } | grep -E '\.curl$|\.har$|(^|/)\.env'; then
+              echo "::error::$package holds a file that may contain a session"
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/xscrape/
+    permissions:
+      id-token: write  # Trusted Publishing: PyPI checks this workflow's identity, no stored token
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v6
+      - run: uv publish --trusted-publishing always dist/*

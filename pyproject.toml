@@ -1,11 +1,29 @@
 [project]
 name = "xscrape"
 version = "0.1.0"
-description = "Scrape tweets and profiles from the x.com (Twitter) web app with your browser session."
+description = "Scrape x.com (Twitter) with your browser session: search, profiles, timelines, followers, media downloads."
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Antoine Paix" }]
 requires-python = ">=3.11"
+keywords = ["twitter", "x", "scraper", "twitter-scraper", "graphql", "osint", "cli", "asyncio", "media-downloader"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
 dependencies = [
     "aiofiles>=25.1",
     "aiosqlite>=0.20",
@@ -23,6 +41,7 @@ xscrape = "xscrape.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/AntoinePaix/xscrape"
+Repository = "https://github.com/AntoinePaix/xscrape"
 Issues = "https://github.com/AntoinePaix/xscrape/issues"
 
 [dependency-groups]
