@@ -479,7 +479,9 @@ This repo adds two hooks: captured `*.curl` requests are refused too, and so is 
 ### Releasing
 
 Releases go to [PyPI](https://pypi.org/project/xscrape/) from GitHub Actions (`.github/workflows/release.yml`),
-with PyPI's [Trusted Publishing](https://docs.pypi.org/trusted-publishers/): no token is stored anywhere.
+with PyPI's [Trusted Publishing](https://docs.pypi.org/trusted-publishers/): no token is stored anywhere. The same
+workflow then creates the GitHub release of the tag, with the packages attached and the list of the commits since
+the previous version.
 
 Once, on PyPI (Account settings → Publishing → *Add a new pending publisher*): PyPI project name `xscrape`, owner
 `AntoinePaix`, repository `xscrape`, workflow `release.yml`, environment `pypi`. On GitHub, the `pypi` environment
@@ -496,7 +498,8 @@ git push origin main v0.2.0     # the workflow checks the tag against the versio
 ```
 
 The workflow stops if the tag does not match the version of `pyproject.toml`, if a test fails, or if a package
-holds a `.env`, `.har` or `.curl` file.
+holds a `.env`, `.har` or `.curl` file. For a version already on PyPI without a GitHub release, *Run workflow* in
+the Actions tab (workflow *Release*, with its tag) creates the release only, with the files published on PyPI.
 
 ### Repository layout
 

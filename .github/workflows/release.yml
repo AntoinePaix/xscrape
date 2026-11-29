@@ -1,15 +1,23 @@
 name: Release
 
-# Publishes to PyPI when a version tag is pushed: git tag v0.1.0 && git push origin v0.1.0
+# Publishes to PyPI and creates the GitHub release when a version tag is pushed:
+#   git tag v0.2.0 && git push origin v0.2.0
 # No token: PyPI's Trusted Publishing recognises this workflow (see README, "Releasing").
+# "Run workflow" (Actions tab) with a tag only creates the GitHub release of a version already on PyPI.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag of a version already on PyPI (e.g. v0.1.0): creates its GitHub release only"
+        required: true
 
 permissions: {}
 
 jobs:
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,3 +62,60 @@ jobs:
           path: dist/
       - uses: astral-sh/setup-uv@v6
       - run: uv publish --trusted-publishing always dist/*
+
+  github-release:
+    needs: publish
+    # after a successful upload, or alone for an existing tag ("Run workflow")
+    if: always() && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the GitHub release
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0  # the release notes list the commits since the previous tag
+      - name: The packages
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: The packages, from PyPI (the files already published for this version)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p dist
+          curl -sf "https://pypi.org/pypi/xscrape/${TAG#v}/json" \
+            | python3 -c 'import json, sys; print("\n".join(f["url"] for f in json.load(sys.stdin)["urls"]))' \
+            | while read -r url; do curl -sfL --output-dir dist -O "$url"; done
+          ls dist
+      - name: Write the release notes from the commits since the previous tag
+        run: |
+          previous="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+          {
+            if [ -n "$previous" ]; then
+              echo "## Changes"
+              echo
+              git log --no-merges --format='- %s' "$previous..$TAG" | grep -v '^- Release ' || true
+            else
+              echo "First release of xscrape."
+            fi
+            echo
+            echo "**PyPI**: https://pypi.org/project/xscrape/${TAG#v}/"
+            if [ -n "$previous" ]; then
+              echo
+              echo "**Full changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$TAG"
+            fi
+          } > release-notes.md
+          cat release-notes.md
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [[ "$TAG" =~ (a|b|rc|dev)[0-9]+$ ]]; then
+            prerelease="--prerelease"  # 0.2.0rc1, 0.2.0b2...
+          fi
+          gh release create "$TAG" dist/* --title "$TAG" --notes-file release-notes.md --verify-tag $prerelease
