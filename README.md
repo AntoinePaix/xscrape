@@ -371,6 +371,45 @@ async def main():
 asyncio.run(main())
 ```
 
+### Your own cookies
+
+`Settings.load()` reads `XSCRAPE_COOKIES`, the `.env` files or a browser. To pass the session yourself, build the
+`Settings` directly: `auth_token` and `ct0` are enough, and nothing else is read (no `.env`, no browser).
+
+```python
+import asyncio
+import os
+
+from xscrape import Settings
+from xscrape import XClient
+from xscrape import get_user
+from xscrape import search
+
+
+async def main():
+    settings = Settings(
+        cookies={
+            "auth_token": os.environ["MY_AUTH_TOKEN"],  # or any other source: a file, a secrets manager...
+            "ct0": os.environ["MY_CT0"],
+        },
+    )
+    async with XClient(settings) as client:
+        user = await get_user(client, "NASA")
+        print(user.username, user.followers)
+        async for tweet in search(client, "NASA", limit=10):
+            print(tweet.created_at, tweet.text[:80])
+
+
+asyncio.run(main())
+```
+
+`Settings` also takes `bearer` (the token of the web app; without it, it is read from x.com's main script on the first
+call) and `user_agent` (the one of the impersonated browser by default). A whole cookie string copied from the browser
+can be split with `parse_cookies("auth_token=…; ct0=…; lang=en")` of `xscrape.config`. `auth_token` gives full access
+to the account, like its password: read it from the environment or from a file ignored by git, never write it in a
+script you share or commit.
+
+
 `search_users` and `search_lists` work the same way for the People and Lists tabs, `user_tweets(client, "NASA",
 tab="media")` for the tweets of an account, `followers(client, "NASA", verified=False)` and `following(client, "NASA")`
 for its accounts, `tweet_replies(client, tweet, sort="Recency")` and `tweet_retweeters(client, tweet)` for the replies
