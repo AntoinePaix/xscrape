@@ -65,8 +65,8 @@ xscrape needs a logged-in x.com session: the `auth_token` and `ct0` cookies. It 
 
 1. from `XSCRAPE_COOKIES`, in the environment or a `.env` file (`$XSCRAPE_ENV_FILE`, `./.env`, then
    `~/.config/xscrape/.env`);
-2. otherwise from the cookies of your browser (`--browser`): by default Chrome, then Firefox if Chrome cannot be read
-   or is not logged in to x.com.
+2. otherwise from the cookies of your browser (`--browser`): by default (`auto`) the first browser logged in to x.com,
+   the most used first: Chrome, Edge, Safari, Firefox, Opera, Brave, Opera GX, Arc, Vivaldi, Chromium, LibreWolf.
 
 The simplest way to fill the `.env` file: in the browser, open the developer tools on x.com, find a request to
 `/i/api/graphql/…` in the Network tab (for example `SearchTimeline` while searching), *Copy as cURL (POSIX)*, save
@@ -85,11 +85,17 @@ xscrape config show                       # where the session comes from, known 
 | `XSCRAPE_ENV_FILE` | Path of a `.env` file to load first |
 | `XSCRAPE_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/xscrape`) |
 
-The browser cookies are read with [browser-cookie3](https://github.com/borisbabic/browser_cookie3). Chrome and the
-browsers built on it encrypt their cookies: on Linux the key is in the keyring of your session (GNOME Keyring,
-KWallet), which must be unlocked; on Windows, recent Chrome versions cannot be read, and `auto` then falls back to
-Firefox. When `auto` falls back, it says why Chrome was not used. A browser named with `--browser` is the only one
-read. To use the browser after an import, remove the `XSCRAPE_COOKIES` line from `.env`: it always comes first.
+The browser cookies are read with [browser-cookie3](https://github.com/borisbabic/browser_cookie3). `auto` tries the
+browsers in the order above, and stops at the first one logged in to x.com (with its `auth_token` and `ct0`
+cookies): the browsers that are not installed are skipped silently, and one that is installed but cannot be read is
+reported. Chrome and the browsers built on it encrypt their cookies: on Linux the key is in the keyring of your
+session (GNOME Keyring, KWallet), which must be unlocked; on macOS, the system may ask once per browser to let
+xscrape read its key; on Windows, recent Chrome versions cannot be read, and `auto` goes on with the next browser.
+
+`--browser NAME` reads that browser only. The names are those of the list, in any case, with `-` or `_`
+(`opera-gx`, `Opera_GX`); another name is refused with the list, and a suggestion for a typo (`--browser crome`:
+"did you mean chrome?"). To use the browser after an import, remove the `XSCRAPE_COOKIES` line from `.env`: it
+always comes first.
 
 Real environment variables take precedence over the `.env` file. **Never commit `.env` or `*.curl` files**: they
 hold your session. They are listed in `.gitignore`, the pre-commit hooks refuse them, and `pyproject.toml` leaves
@@ -175,7 +181,7 @@ Options specific to xscrape:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--browser` | `auto` | Browser whose x.com cookies are used when `XSCRAPE_COOKIES` is not set: `auto` (Chrome, then Firefox), `chrome`, `firefox`, `chromium`, `brave`, `edge`, `opera`, `vivaldi`, `librewolf` or `safari` |
+| `--browser` | `auto` | Browser whose x.com cookies are used when `XSCRAPE_COOKIES` is not set: `auto` (the first one logged in to x.com, the most used first), `chrome`, `edge`, `safari`, `firefox`, `opera`, `brave`, `opera_gx`, `arc`, `vivaldi`, `chromium` or `librewolf` |
 | `--wait / --no-wait` | `--wait` | On HTTP 429, wait for the end of the rate-limit window, or stop |
 | `-p`, `--product` | `latest` | `search`: tab of the search page: `top`, `latest`, `media` (tweets), `people` or `lists`; `download --search`: `top`, `latest` or `media` (default) |
 | `-n`, `--limit` | `100` | `search`, `tweets`, `followers`, `following`, `replies`, `retweeters`, `list-tweets`: maximum number of results; `download`: of tweets with media (default: all) |
@@ -357,7 +363,7 @@ from xscrape import search
 
 
 async def main():
-    async with XClient(Settings.load()) as client:  # XSCRAPE_COOKIES, else Chrome, then Firefox
+    async with XClient(Settings.load()) as client:  # XSCRAPE_COOKIES, else the first browser logged in to x.com
         async for tweet in search(client, "python lang:en", product="Latest", limit=50):
             print(tweet.created_at, tweet.author.username, tweet.text[:80])
 

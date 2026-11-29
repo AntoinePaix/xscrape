@@ -539,3 +539,13 @@ def test_browser_defaults_to_auto(monkeypatch):
     runner.invoke(app, ["raw", "SearchTimeline"])
     runner.invoke(app, ["raw", "SearchTimeline", "--browser", "firefox"])
     assert seen == ["auto", "firefox"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("crome", "did you mean chrome?"), ("netscape", "one of: chrome, edge")]
+)
+def test_unknown_browser_is_a_usage_error(session, value, expected):
+    result = runner.invoke(app, ["raw", "SearchTimeline", "--browser", value])
+    text = " ".join(plain_output(result).replace("│", " ").split())
+    assert result.exit_code == 2 and f"Unknown browser '{value}'" in text and expected in text
+    assert session == []  # nothing was sent

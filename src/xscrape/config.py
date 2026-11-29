@@ -1,12 +1,13 @@
 """Settings: the x.com session (cookies, bearer token), from ``.env`` files, the environment or a browser.
 
 Lookup order for the ``.env`` file: ``$XSCRAPE_ENV_FILE``, ``./.env``, ``~/.config/xscrape/.env``.
-Real environment variables always win. Without ``XSCRAPE_COOKIES``, the cookies are read from a browser: Chrome,
-then Firefox by default (``auto``).
+Real environment variables always win. Without ``XSCRAPE_COOKIES``, the cookies are read from a browser: by default
+(``auto``) the first one of ``BROWSERS`` logged in to x.com, the most used browsers first.
 """
 
 from __future__ import annotations
 
+import difflib
 import logging
 import os
 from dataclasses import dataclass
@@ -20,8 +21,21 @@ log = logging.getLogger(__name__)
 PREFIX = "XSCRAPE_"
 CONFIG_DIR = Path.home() / ".config" / "xscrape"
 CACHE_DIR = Path.home() / ".cache" / "xscrape"  # the SQLite cache of users; $XSCRAPE_CACHE_DIR overrides it
-BROWSERS = ("firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "librewolf", "safari")
-AUTO_BROWSERS = ("chrome", "firefox")  # tried in this order by browser="auto"
+# The browsers whose cookies browser-cookie3 can read, the most used first (approximate share of desktop browsers):
+# browser="auto" tries them in this order. Not lynx and w3m: without JavaScript, nobody is logged in to x.com there.
+BROWSERS = (
+    "chrome",
+    "edge",
+    "safari",
+    "firefox",
+    "opera",
+    "brave",
+    "opera_gx",
+    "arc",
+    "vivaldi",
+    "chromium",
+    "librewolf",
+)
 REQUIRED_COOKIES = ("auth_token", "ct0")  # session, and the CSRF token echoed in x-csrf-token
 
 
@@ -71,8 +85,27 @@ def parse_cookies(raw: str) -> dict[str, str]:
     return cookies
 
 
+def check_browser(browser: str) -> str:
+    """The name of ``browser`` as ``BROWSERS`` writes it (``Opera-GX`` gives ``opera_gx``), or ``auto``.
+
+    ``ConfigError`` for another name, with the closest known one when it looks like a typo.
+    """
+    name = browser.strip().lower().replace("-", "_").replace(" ", "_")
+    if name == "auto" or name in BROWSERS:
+        return name
+    close = difflib.get_close_matches(name, ("auto", *BROWSERS), n=1, cutoff=0.6)
+    hint = f" (did you mean {close[0]}?)" if close else ""
+    raise ConfigError(
+        f"Unknown browser {browser!r}{hint}. Choose auto (the first browser logged in to x.com, the most used "
+        f"first) or one of: {', '.join(BROWSERS)}.",
+    )
+
+
 def browser_cookies(browser: str) -> dict[str, str]:
-    """Read the x.com cookies of a browser installed on this machine."""
+    """Read the x.com cookies of a browser installed on this machine (one of ``BROWSERS``)."""
+    browser = check_browser(browser)
+    if browser == "auto":
+        raise ConfigError("browser_cookies() reads one browser: use session_cookies() for auto.")
     import browser_cookie3  # slow to import: only when it is needed
 
     try:
@@ -85,28 +118,51 @@ def browser_cookies(browser: str) -> dict[str, str]:
 def session_cookies(browser: str = "auto") -> tuple[dict[str, str], str]:
     """The x.com cookies of ``browser``, and the name of the browser they come from.
 
-    ``auto`` tries Chrome, then Firefox: the first one logged in to x.com (with ``auth_token`` and ``ct0``) wins.
+    ``auto`` tries every browser of ``BROWSERS``, the most used first: the first one logged in to x.com (with
+    ``auth_token`` and ``ct0``) wins. A browser that is not installed is skipped silently; one that is installed
+    but cannot be read (a locked keyring...) is reported.
     """
+    browser = check_browser(browser)
     if browser != "auto":
         return browser_cookies(browser), browser
-    problems = []
-    for name in AUTO_BROWSERS:
+    missing: list[str] = []  # not installed, or no cookie file
+    logged_out: list[str] = []  # readable, without an x.com session
+    errors: list[str] = []  # installed, but could not be read
+    for name in BROWSERS:
         try:
             cookies = browser_cookies(name)
         except ConfigError as exc:
-            problems.append(str(exc))
+            if _not_installed(exc.__cause__ or exc):
+                missing.append(name)
+            else:
+                errors.append(f"{name}: {exc.__cause__ or exc}")
             continue
         if all(cookies.get(cookie) for cookie in REQUIRED_COOKIES):
-            if problems:
-                log.info("%s; using the x.com session of %s.", "; ".join(problems), name)
+            if errors:
+                log.info("Using the x.com session of %s (could not read %s).", name, "; ".join(errors))
             else:
-                log.debug("x.com session read from %s", name)
+                log.debug("x.com session read from %s (not installed: %s)", name, ", ".join(missing) or "none")
             return cookies, name
-        problems.append(f"{name} is not logged in to x.com")
+        logged_out.append(name)
+    found = []
+    if logged_out:
+        found.append(f"not logged in to x.com: {', '.join(logged_out)}")
+    if errors:
+        found.append(f"could not be read: {'; '.join(errors)}")
+    found.append(f"not installed: {', '.join(missing)}" if missing else "every browser is installed")
     raise ConfigError(
-        f"No x.com session in Chrome or Firefox ({'; '.join(problems)}). Log in to x.com in one of them, choose "
-        "another browser with --browser, or run `xscrape config import-curl FILE` with a request copied from it.",
+        f"No x.com session in a browser ({'. '.join(found)}). Log in to x.com in one of them, choose a browser "
+        "with --browser, or run `xscrape config import-curl FILE` with a request copied from it.",
     )
+
+
+def _not_installed(error: BaseException) -> bool:
+    """Whether a browser-cookie3 error means "this browser is not on this machine" rather than a real failure."""
+    reason = str(error).lower()
+    if isinstance(error, TypeError) and "nonetype" in reason:
+        return True  # a browser without a known cookie path on this system (Arc on Linux...)
+    markers = ("failed to find", "can not find", "could not find", "not found", "no such file", "unsupported operating")
+    return any(marker in reason for marker in markers)
 
 
 @dataclass(frozen=True)

@@ -32,8 +32,10 @@ from xscrape import __version__
 from xscrape import operations
 from xscrape.cache import Cache
 from xscrape.client import XClient
+from xscrape.config import BROWSERS
 from xscrape.config import Settings
 from xscrape.config import cache_path
+from xscrape.config import check_browser
 from xscrape.config import dotenv_candidates
 from xscrape.config import load_env
 from xscrape.config import ondemand_dir
@@ -46,6 +48,7 @@ from xscrape.downloader import Downloader
 from xscrape.downloader import folder_name
 from xscrape.downloader import jobs_from
 from xscrape.downloader import with_media
+from xscrape.errors import ConfigError
 from xscrape.errors import XError
 from xscrape.lists import list_id
 from xscrape.lists import list_tweets
@@ -90,25 +93,26 @@ cache_app = typer.Typer(help="The local cache of the users seen while scraping."
 app.add_typer(cache_app, name="cache")
 
 
-class Browser(StrEnum):
-    auto = "auto"  # Chrome, then Firefox
-    firefox = "firefox"
-    chrome = "chrome"
-    chromium = "chromium"
-    brave = "brave"
-    edge = "edge"
-    opera = "opera"
-    vivaldi = "vivaldi"
-    librewolf = "librewolf"
-    safari = "safari"
+def _browser(value: str) -> str:
+    """--browser: one of BROWSERS (any case, - or _), or auto; a usage error with the valid names otherwise."""
+    try:
+        return check_browser(value)
+    except ConfigError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 # Options shared by every command that talks to x.com.
 BrowserOpt = Annotated[
-    Browser,
+    str,
     typer.Option(
         "--browser",
-        help="Browser whose x.com cookies are used when XSCRAPE_COOKIES is not set; auto: Chrome, then Firefox.",
+        callback=_browser,
+        autocompletion=lambda: ["auto", *BROWSERS],
+        metavar="BROWSER",
+        help=(
+            "Browser whose x.com cookies are used when XSCRAPE_COOKIES is not set: auto (the first one logged in to "
+            f"x.com, the most used first) or one of {', '.join(BROWSERS)}."
+        ),
     ),
 ]
 ProxyOpt = Annotated[
@@ -250,7 +254,7 @@ def raw(
         Path | None,
         typer.Option("--output", "-o", help="Write the answer to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -299,7 +303,7 @@ def search_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the results to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -347,7 +351,7 @@ def user_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the profile(s) to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -394,7 +398,7 @@ def about_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the result to this file (JSON) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -445,7 +449,7 @@ def tweets_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -484,7 +488,7 @@ def followers_command(
     verified: Annotated[bool, typer.Option("--verified", help="Only the followers with a verified account.")] = False,
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -509,7 +513,7 @@ def following_command(
     username: UsernameArg,
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -548,7 +552,7 @@ def tweet_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweet(s) to this file instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -597,7 +601,7 @@ def replies_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the replies to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -623,7 +627,7 @@ def retweeters_command(
     tweet: Annotated[str, typer.Argument(help="Tweet id or URL.")],
     limit: AccountLimitOpt = 100,
     output: AccountOutputOpt = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -651,7 +655,7 @@ def list_tweets_command(
         Path | None,
         typer.Option("--output", "-o", help="Write the tweets to this file (JSON Lines) instead of the terminal."),
     ] = None,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -763,7 +767,7 @@ def download_command(
         typer.Option("--concurrency", "-c", min=1, max=32, help="Parallel downloads."),
     ] = 4,
     overwrite: Annotated[bool, typer.Option("--overwrite", help="Download again the files that exist.")] = False,
-    browser: BrowserOpt = Browser.auto,
+    browser: BrowserOpt = "auto",
     proxy: ProxyOpt = None,
     proxy_file: ProxyFileOpt = None,
     impersonate: ImpersonateOpt = "chrome",
@@ -898,7 +902,7 @@ def config_show() -> None:
     if env.get("XSCRAPE_COOKIES"):
         console.print(f"[bold]Cookies:[/] XSCRAPE_COOKIES ({', '.join(sorted(parse_cookies(env['XSCRAPE_COOKIES'])))})")
     else:
-        console.print("[bold]Cookies:[/] read from the browser (--browser; by default Chrome, then Firefox)")
+        console.print("[bold]Cookies:[/] read from a browser (--browser; by default the first one logged in to x.com)")
     bearer = "XSCRAPE_BEARER" if env.get("XSCRAPE_BEARER") else "read from x.com's main script"
     console.print(f"[bold]Bearer token:[/] {bearer}")
     table = Table(title="GraphQL operations")
