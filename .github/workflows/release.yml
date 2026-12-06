@@ -23,7 +23,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # setup-uv publishes full versions only (no @v10)
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv publishes full versions only (no @v10)
       - name: The tag matches the version of pyproject.toml
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
@@ -60,7 +60,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: astral-sh/setup-uv@v10.4.0  # setup-uv publishes full versions only (no @v10)
+      - uses: astral-sh/setup-uv@v10.4.2  # setup-uv publishes full versions only (no @v10)
       - run: uv publish --trusted-publishing always dist/*
 
   github-release:
