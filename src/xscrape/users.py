@@ -306,3 +306,30 @@ def _match(refs: list[str], results: list) -> dict[str, User | None]:
         ref: parse_user((results[index] or {}).get("result")) if index < len(results) else None
         for index, ref in enumerate(refs)
     }
+
+
+async def affiliates(client: XClient, user: User | str, *, limit: int | None = None) -> AsyncIterator[User]:
+    """Yield the accounts affiliated with an organisation (``@NASA`` → ``@NASAHubble``...): none for most accounts.
+
+    ``user`` is a ``User``, a username or a user id (one more request, to find the username).
+    """
+    if not isinstance(user, User) and user_id_of(user) is not None:
+        user = await get_user(client, user)
+    username = user.username if isinstance(user, User) else clean_username(user)
+    operation = operations.get("affiliatesQuery")
+
+    def timeline(data: dict) -> dict:
+        if not dig(data, "user_result_by_screen_name", "result"):
+            raise NotFoundError(f"@{username}: does not exist.")
+        return dig(data, "user_result_by_screen_name", "result", "business_profile_team_timeline", "timeline") or {}
+
+    async for account in paginate(
+        client,
+        operation,
+        {**operation.variables, "screenName": username, "count": PAGE_SIZE},
+        timeline=timeline,
+        pick=lambda page: page.users,
+        limit=limit,
+        referer=f"{BASE}/{username}/affiliates",
+    ):
+        yield account

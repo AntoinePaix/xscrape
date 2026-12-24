@@ -98,3 +98,36 @@ class AccountAbout(BaseModel):
     verified_type: str | None = None  # "Government", "Business"... (None for a plain verified account)
     verified_since: datetime | None = None
     identity_verified: bool | None = None
+
+
+class Community(BaseModel):
+    """A community of x.com."""
+
+    id: str
+    name: str = ""
+    description: str = ""
+    created_at: datetime | None = None
+    members: int | None = None
+    topic: str | None = None
+    join_policy: str | None = None  # "Open", "RestrictedJoinRequestsRequireModeratorApproval"...
+    sensitive: bool = False
+    rules: list[str] = Field(default_factory=list)
+    banner: str | None = None
+    creator: User | None = None
+
+    @property
+    def url(self) -> str:
+        return f"https://x.com/i/communities/{self.id}"
+
+
+class CommunityNote(BaseModel):
+    """A Community Note proposed on a tweet, whether it is shown under it or not (see ``status``)."""
+
+    id: str
+    text: str
+    created_at: datetime | None = None
+    status: str | None = None  # "CurrentlyRatedHelpful" (shown), "NeedsMoreRatings", "CurrentlyRatedNotHelpful"
+    classification: str | None = None  # "MisinformedOrPotentiallyMisleading" or "NotMisleading"
+    lang: str | None = None
+    urls: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)  # why it was rated helpful: "Clear", "GoodSources"...

@@ -10,11 +10,13 @@ import time
 from collections.abc import AsyncIterator
 from collections.abc import Awaitable
 from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 from typing import Any
+from typing import TypeVar
 
 import typer
 from pydantic import BaseModel
@@ -32,6 +34,10 @@ from xscrape import __version__
 from xscrape import operations
 from xscrape.cache import Cache
 from xscrape.client import XClient
+from xscrape.communities import community_id
+from xscrape.communities import community_members
+from xscrape.communities import community_tweets
+from xscrape.communities import get_community
 from xscrape.config import BROWSERS
 from xscrape.config import Settings
 from xscrape.config import cache_path
@@ -51,6 +57,8 @@ from xscrape.downloader import with_media
 from xscrape.errors import ConfigError
 from xscrape.errors import XError
 from xscrape.lists import list_id
+from xscrape.lists import list_members
+from xscrape.lists import list_subscribers
 from xscrape.lists import list_tweets
 from xscrape.proxies import ProxyPool
 from xscrape.proxies import Rotation
@@ -66,10 +74,13 @@ from xscrape.transaction import OndemandCache
 from xscrape.tweets import ReplySort
 from xscrape.tweets import get_tweet
 from xscrape.tweets import get_tweets
+from xscrape.tweets import tweet_edits
 from xscrape.tweets import tweet_id
+from xscrape.tweets import tweet_notes
 from xscrape.tweets import tweet_replies
 from xscrape.tweets import tweet_retweeters
 from xscrape.users import Tab
+from xscrape.users import affiliates
 from xscrape.users import followers
 from xscrape.users import following
 from xscrape.users import get_about
@@ -80,6 +91,7 @@ from xscrape.users import user_media
 from xscrape.users import user_tweets
 
 log = logging.getLogger("xscrape")
+M = TypeVar("M", bound=BaseModel)
 console = Console(stderr=True)
 app = typer.Typer(
     help="Scrape tweets and profiles from the x.com (Twitter) web app with your browser session.",
@@ -711,6 +723,223 @@ async def _write_found(
         raise XError(f"{len(missing)} {kind}(s) not found.")
 
 
+ListArg = Annotated[str, typer.Argument(help="List id or URL (https://x.com/i/lists/<id>).")]
+CommunityArg = Annotated[str, typer.Argument(help="Community id or URL (https://x.com/i/communities/<id>).")]
+TweetArg = Annotated[str, typer.Argument(help="Tweet id or URL.")]
+TweetLimitOpt = Annotated[int, typer.Option("--limit", "-n", min=1, help="Maximum number of tweets.")]
+LinesOutputOpt = Annotated[
+    Path | None,
+    typer.Option("--output", "-o", help="Write the results to this file (JSON Lines) instead of the terminal."),
+]
+
+
+@app.command("list-members")
+def list_members_command(
+    twitter_list: ListArg,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the members of a list (the accounts whose tweets it shows) as JSON Lines."""
+    _check_ref(list_id, twitter_list, "LIST")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, list_members(client, twitter_list, limit=limit)), output, "account")
+
+    _run(net, work)
+
+
+@app.command("list-subscribers")
+def list_subscribers_command(
+    twitter_list: ListArg,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the accounts that follow a list as JSON Lines."""
+    _check_ref(list_id, twitter_list, "LIST")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, list_subscribers(client, twitter_list, limit=limit)), output, "account")
+
+    _run(net, work)
+
+
+@app.command("affiliates")
+def affiliates_command(
+    username: UsernameArg,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the accounts affiliated with an organisation (none for most accounts) as JSON Lines."""
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, affiliates(client, username, limit=limit)), output, "account")
+
+    _run(net, work)
+
+
+@app.command("community")
+def community_command(
+    community: CommunityArg,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write the community to this file (JSON) instead of the terminal."),
+    ] = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Show a community as JSON: description, members, rules, creator."""
+    _check_ref(community_id, community, "COMMUNITY")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        text = (await get_community(client, community)).model_dump_json(indent=2, exclude_none=True)
+        if output:
+            output.write_text(text + "\n", encoding="utf-8")
+            log.info("Community %s -> %s", community_id(community), output)
+        else:
+            typer.echo(text)
+
+    _run(net, work)
+
+
+@app.command("community-tweets")
+def community_tweets_command(
+    community: CommunityArg,
+    query: Annotated[str | None, typer.Option("--search", "-s", help="Only the tweets that match this search.")] = None,
+    limit: TweetLimitOpt = 100,
+    output: LinesOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the tweets of a community (all of them, or those that match --search) as JSON Lines."""
+    _check_ref(community_id, community, "COMMUNITY")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(
+            _observed(cache, community_tweets(client, community, query=query, limit=limit)), output, "tweet"
+        )
+
+    _run(net, work)
+
+
+@app.command("community-members")
+def community_members_command(
+    community: CommunityArg,
+    limit: AccountLimitOpt = 100,
+    output: AccountOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the members of a community as JSON Lines."""
+    _check_ref(community_id, community, "COMMUNITY")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, community_members(client, community, limit=limit)), output, "account")
+
+    _run(net, work)
+
+
+@app.command("notes")
+def notes_command(
+    tweet: TweetArg,
+    output: LinesOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the Community Notes proposed on a tweet, shown under it or not, as JSON Lines."""
+    _check_ref(tweet_id, tweet, "TWEET")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_each(await tweet_notes(client, tweet)), output, "note")
+
+    _run(net, work)
+
+
+@app.command("edits")
+def edits_command(
+    tweet: TweetArg,
+    output: LinesOutputOpt = None,
+    browser: BrowserOpt = "auto",
+    proxy: ProxyOpt = None,
+    proxy_file: ProxyFileOpt = None,
+    impersonate: ImpersonateOpt = "chrome",
+    timeout: TimeoutOpt = 30,
+    retries: RetriesOpt = 3,
+    wait: WaitOpt = True,
+    verbose: VerboseOpt = 0,
+    quiet: QuietOpt = False,
+) -> None:
+    """Print the versions of an edited tweet, newest first, as JSON Lines."""
+    _check_ref(tweet_id, tweet, "TWEET")
+    net = Network.from_params(locals())
+
+    async def work(client: XClient, cache: Cache) -> None:
+        await _write_lines(_observed(cache, _each(await tweet_edits(client, tweet))), output, "version")
+
+    _run(net, work)
+
+
 def _check_ref(parse: Callable[[str], str], value: str, hint: str) -> None:
     """A usage error (exit code 2) for an id or URL that ``parse`` refuses."""
     try:
@@ -837,6 +1066,11 @@ def download_command(
 
 async def _single(item: T) -> AsyncIterator[T]:
     yield item
+
+
+async def _each(items: Iterable[M]) -> AsyncIterator[M]:
+    for item in items:
+        yield item
 
 
 async def _observed(cache: Cache, items: AsyncIterator[T]) -> AsyncIterator[T]:

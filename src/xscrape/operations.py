@@ -904,6 +904,78 @@ BUILTIN: dict[str, Operation] = {
 }
 
 
+# ---------------------------------------------------------------------------------------------- x.com's new web app
+# Read from the scripts of the new app (x-web), not captured. Its operations have no feature flags: they take
+# "provided variables" instead, of which only "is the viewer logged in" is true here.
+_NEW_APP_TIMELINE = (
+    "brandpartnerlabelenabled",
+    "brandpartnerreviewenabled",
+    "brandpartnertaggingenabled",
+    "composerv2enabled",
+    "replydownvoteenabled",
+    "timelineuserbioautotranslation",
+    "xclientsfeaturesappviewerisloggedin",
+    "xclientsfeaturestranslationgroktranslatedpostenabled",
+    "xclientsfeaturestranslationnoteautotranslationenabled",
+    "xclientsfeaturestweetcomponentsgrokanalyzepost",
+    "xclientsfeaturestweetcomponentsmediavideochaptersfetchenabled",
+    "xclientsfeaturestweetcomponentspostctapostctafetchenabled",
+    "xclientsfeaturestweetcomponentssupplementaryframeenabled",
+    "xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabled",
+    "xclientsfeaturestweetsportspostcontextenabled",
+)
+_NEW_APP_NOTES = (
+    "brandpartnerlabelenabled",
+    "brandpartnerreviewenabled",
+    "communityboostformenabled",
+    "fastnotesbadgeenabled",
+    "noteinternalinsightsenabled",
+    "ratingcrowdenabled",
+    "ratingparticipantenabled",
+    "urlnotesenabled",
+    "xclientsfeaturesappviewerisloggedin",
+    "xclientsfeaturestranslationgroktranslatedpostenabled",
+    "xclientsfeaturestranslationnoteautotranslationenabled",
+    "xclientsfeaturestweetcomponentsmediavideochaptersfetchenabled",
+)
+
+
+def _new_app(name: str, query_id: str, variables: dict[str, Any], provided: tuple[str, ...]) -> Operation:
+    flags = {f"__relay_internal__pv__{p}relayprovider": p.endswith("viewerisloggedin") for p in provided}
+    return Operation(name=name, query_id=query_id, variables={**variables, **flags})
+
+
+for _operation in (
+    _new_app("listMembersQuery", "_UCHq470VdjJIqYFf5IlSA", {"listId": "0", "count": 20}, _NEW_APP_TIMELINE),
+    _new_app("listSubscribersQuery", "DAMMVLjCL78c38tRsGmtnA", {"listId": "0", "count": 20}, _NEW_APP_TIMELINE),
+    _new_app(
+        "affiliatesQuery",
+        "qAzhjZhJwVSzFOvsAtN0Gw",
+        {"screenName": "NASA", "teamName": "NotAssigned", "count": 20},
+        _NEW_APP_TIMELINE,
+    ),
+    _new_app(
+        "CommunityByRestId", "ZSRAuAT87UKHndqCfX-L3g", {"communityId": "0"}, ("xclientsfeaturesappviewerisloggedin",)
+    ),
+    _new_app("communityTimelineQuery", "VCisHy5RCowgpHdcVQRxPA", {"communityId": "0", "count": 20}, _NEW_APP_TIMELINE),
+    _new_app(
+        "searchCommunityPostsQuery",
+        "34JwDKa1FTsYYJ__Mi05Eg",
+        {"communityId": "0", "query": "NASA", "rankingMode": "Relevance", "count": 20},
+        _NEW_APP_TIMELINE,
+    ),
+    _new_app("communityMembersQuery", "-syS7KbXqd7c_PqXVAupLw", {"communityId": "0", "count": 20}, _NEW_APP_TIMELINE),
+    _new_app("TweetNotesPageQuery", "dWfTLwmG4FXF3swbntNnUQ", {"tweetId": "2124903027370774900"}, _NEW_APP_NOTES),
+    _new_app(
+        "tweetEditHistoryQuery",
+        "RfQF4ua7aDACMTY50V87uQ",
+        {"tweetId": "2124903027370774900", "count": 20},
+        _NEW_APP_TIMELINE,
+    ),
+):
+    BUILTIN[_operation.name] = _operation
+
+
 def load_saved(path: Path | None = None) -> dict[str, Operation]:
     path = path or OPERATIONS_FILE
     if not path.is_file():

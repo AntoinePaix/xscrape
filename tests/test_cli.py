@@ -67,7 +67,9 @@ def test_help_lists_commands():
 @pytest.mark.parametrize(
     "command",
     [[name] for name in ("raw", "search", "user", "tweets", "followers", "following", "tweet", "replies")]
-    + [["list-tweets"], ["download"], ["about"], ["retweeters"]],
+    + [["list-tweets"], ["download"], ["about"], ["retweeters"]]
+    + [["list-members"], ["list-subscribers"], ["affiliates"], ["community"], ["community-tweets"]]
+    + [["community-members"], ["notes"], ["edits"]],
 )
 def test_command_help(command):
     result = runner.invoke(app, [*command, "--help"])
@@ -107,18 +109,18 @@ def test_missing_session_is_a_clean_error(monkeypatch):
 def test_import_curl_then_show(tmp_path):
     (tmp_path / "req.curl").write_text(
         "curl 'https://x.com/i/api/graphql/Q9/UserTweets?variables=%7B%22userId%22%3A%2212%22%7D&features=%7B%7D' "
-        "-H 'authorization: Bearer B9' -b 'auth_token=a1; ct0=c0'",
+        "-H 'authorization: Bearer B9' -b 'auth_token=secret-a1; ct0=c0'",
     )
     result = runner.invoke(app, ["config", "import-curl", "req.curl"])
     assert result.exit_code == 0, plain_output(result)
     assert 'XSCRAPE_BEARER="B9"' in (tmp_path / ".env").read_text()
     assert operations.get("UserTweets").variables == {"userId": "12"}
-    assert "a1" not in plain_output(result)  # cookie names only, never values
+    assert "secret-a1" not in plain_output(result)  # cookie names only, never values
 
     result = runner.invoke(app, ["config", "show"])
     assert result.exit_code == 0
     assert "UserTweets" in plain_output(result) and "Q9" in plain_output(result)
-    assert "a1" not in plain_output(result)
+    assert "secret-a1" not in plain_output(result)
 
 
 @pytest.fixture

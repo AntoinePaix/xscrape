@@ -19,6 +19,8 @@ from datetime import datetime
 from typing import Any
 
 from xscrape.models import AccountAbout
+from xscrape.models import Community
+from xscrape.models import CommunityNote
 from xscrape.models import Media
 from xscrape.models import Tweet
 from xscrape.models import TwitterList
@@ -47,7 +49,7 @@ def parse_timeline(timeline: dict[str, Any]) -> Page:
         if kind in ("TimelineTimelineItem", "TimelineTimelineModule") and not pinned:
             page.entries += 1
         if kind == "TimelineTimelineCursor":
-            if content.get("cursorType") == "Bottom":
+            if (content.get("cursorType") or content.get("cursor_type")) == "Bottom":
                 page.cursor = content.get("value")
         elif kind == "TimelineTimelineItem":
             _add_item(page, content.get("itemContent") or {})
@@ -61,7 +63,7 @@ def _contents(instructions: list[dict[str, Any]]) -> Iterator[tuple[dict[str, An
     """The ``content`` of each entry, in order, and whether it is the pinned tweet; items added to a module come
     as items of their own."""
     for instruction in instructions:
-        pinned = instruction.get("type") == "TimelinePinEntry"
+        pinned = (instruction.get("type") or instruction.get("__typename")) == "TimelinePinEntry"
         entries = [*(instruction.get("entries") or [])]
         if instruction.get("entry"):  # TimelineReplaceEntry, TimelinePinEntry
             entries.append(instruction["entry"])
@@ -73,8 +75,8 @@ def _contents(instructions: list[dict[str, Any]]) -> Iterator[tuple[dict[str, An
 
 
 def _add_item(page: Page, item: dict[str, Any]) -> None:
-    kind = item.get("itemType")
-    if item.get("promotedMetadata"):  # ads
+    kind = item.get("itemType") or item.get("__typename")
+    if item.get("promotedMetadata") or item.get("promoted_metadata"):  # ads
         return
     if kind == "TimelineTweet":
         tweet = parse_tweet((item.get("tweet_results") or {}).get("result"))
@@ -95,9 +97,30 @@ def _unwrap(result: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     if result.get("__typename") == "TweetWithVisibilityResults":
         result = result.get("tweet")
+    if result and result.get("details"):
+        result = _from_new_app(result)
     if not result or not result.get("legacy"):  # TweetTombstone, TweetUnavailable
         return None
     return result
+
+
+def _from_new_app(result: dict[str, Any]) -> dict[str, Any]:
+    """A tweet of x.com's new web app (``details``, ``counts``...) in the shape of the former one."""
+    details = result["details"]
+    legacy = {
+        **(result.get("legacy") or {}),
+        **(result.get("counts") or {}),
+        "full_text": details.get("full_text", ""),
+        "created_at": details.get("created_at_ms"),
+        "extended_entities": {"media": result.get("media_entities2") or []},
+        "entities": {
+            "hashtags": details.get("hashtag_entities"),
+            "user_mentions": result.get("mention_entities"),
+            "urls": result.get("url_entities"),
+        },
+        "in_reply_to_status_id_str": (result.get("reply_to_results") or {}).get("rest_id"),
+    }
+    return {**result, "legacy": legacy, "quoted_status_result": result.get("quoted_tweet_results"), "details": None}
 
 
 def parse_tweet(result: dict[str, Any] | None) -> Tweet | None:
@@ -159,7 +182,10 @@ def parse_user(result: dict[str, Any] | None) -> User | None:
         following=_first(counts.get("following"), legacy.get("friends_count")),
         tweets=_first((result.get("tweet_counts") or {}).get("tweets"), legacy.get("statuses_count")),
         verified=bool(
-            result.get("is_blue_verified") or verification.get("verified") or legacy.get("verified"),
+            result.get("is_blue_verified")
+            or verification.get("is_blue_verified")
+            or verification.get("verified")
+            or legacy.get("verified"),
         ),
         protected=bool((result.get("privacy") or {}).get("protected") or legacy.get("protected")),
         location=(result.get("location") or {}).get("location") or legacy.get("location", ""),
@@ -218,6 +244,44 @@ def _millis(value: Any) -> datetime | None:
     return datetime.fromtimestamp(millis / 1000, UTC)
 
 
+def parse_community(result: dict[str, Any] | None) -> Community | None:
+    """A community, or None if it does not exist any more or is not visible (``CommunityUnavailable``)."""
+    if not result or result.get("__typename") not in (None, "Community") or not result.get("rest_id"):
+        return None
+    banner = ((result.get("custom_banner_media_results") or {}).get("result") or {}).get("media_info") or {}
+    return Community(
+        id=result["rest_id"],
+        name=result.get("name", ""),
+        description=result.get("description") or "",
+        created_at=_millis(result.get("created_at")),
+        members=result.get("member_count"),
+        topic=(result.get("primary_community_topic") or {}).get("topic_name"),
+        join_policy=result.get("join_policy"),
+        sensitive=bool(result.get("is_nsfw")),
+        rules=[rule["name"] for rule in result.get("rules") or [] if rule.get("name")],
+        banner=banner.get("original_img_url"),
+        creator=parse_user((result.get("creator_results") or {}).get("result")),
+    )
+
+
+def parse_note(note: dict[str, Any]) -> CommunityNote | None:
+    data = note.get("data_v1") or {}
+    text = (data.get("summary") or {}).get("text")
+    if not note.get("rest_id") or not text or note.get("deleted"):
+        return None
+    links = [(e.get("ref") or {}).get("url") for e in (data["summary"].get("entities") or [])]
+    return CommunityNote(
+        id=note["rest_id"],
+        text=text,
+        created_at=_millis(note.get("created_at")),
+        status=note.get("rating_status"),
+        classification=data.get("classification"),
+        lang=note.get("language"),
+        urls=[link for link in links if link],
+        tags=note.get("helpful_tags") or [],
+    )
+
+
 def parse_list(result: dict[str, Any] | None) -> TwitterList | None:
     if not result or not (result.get("id_str") or result.get("rest_id")):
         return None
@@ -255,9 +319,11 @@ def _media(media: dict[str, Any]) -> Media:
     )
 
 
-def _date(value: str | None) -> datetime | None:
+def _date(value: str | int | None) -> datetime | None:
     if not value:
         return None
+    if isinstance(value, int):  # the new web app
+        return _millis(value)
     try:
         return datetime.strptime(value, TWITTER_DATE)
     except ValueError:

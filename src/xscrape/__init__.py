@@ -5,6 +5,9 @@ from importlib.metadata import version
 
 from xscrape.cache import Cache
 from xscrape.client import XClient
+from xscrape.communities import community_members
+from xscrape.communities import community_tweets
+from xscrape.communities import get_community
 from xscrape.config import Settings
 from xscrape.downloader import Downloader
 from xscrape.downloader import DownloadJob
@@ -18,8 +21,12 @@ from xscrape.errors import ConfigError
 from xscrape.errors import NotFoundError
 from xscrape.errors import RateLimitError
 from xscrape.errors import XError
+from xscrape.lists import list_members
+from xscrape.lists import list_subscribers
 from xscrape.lists import list_tweets
 from xscrape.models import AccountAbout
+from xscrape.models import Community
+from xscrape.models import CommunityNote
 from xscrape.models import Media
 from xscrape.models import Tweet
 from xscrape.models import TwitterList
@@ -41,10 +48,13 @@ from xscrape.transaction import OndemandCache
 from xscrape.tweets import ReplySort
 from xscrape.tweets import get_tweet
 from xscrape.tweets import get_tweets
+from xscrape.tweets import tweet_edits
+from xscrape.tweets import tweet_notes
 from xscrape.tweets import tweet_replies
 from xscrape.tweets import tweet_retweeters
 from xscrape.users import Relation
 from xscrape.users import Tab
+from xscrape.users import affiliates
 from xscrape.users import followers
 from xscrape.users import following
 from xscrape.users import get_about
@@ -65,6 +75,8 @@ __all__ = [
     "AccountAbout",
     "AuthError",
     "Cache",
+    "Community",
+    "CommunityNote",
     "ConfigError",
     "DownloadJob",
     "DownloadStats",
@@ -88,16 +100,22 @@ __all__ = [
     "XClient",
     "XError",
     "__version__",
+    "affiliates",
+    "community_members",
+    "community_tweets",
     "folder_name",
     "followers",
     "following",
     "get_about",
+    "get_community",
     "get_tweet",
     "get_tweets",
     "get_user",
     "get_users",
     "jobs_for",
     "jobs_from",
+    "list_members",
+    "list_subscribers",
     "list_tweets",
     "parse_about",
     "parse_list",
@@ -108,6 +126,8 @@ __all__ = [
     "search",
     "search_lists",
     "search_users",
+    "tweet_edits",
+    "tweet_notes",
     "tweet_replies",
     "tweet_retweeters",
     "user_id_of",

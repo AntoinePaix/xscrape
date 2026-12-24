@@ -169,3 +169,44 @@ def test_live_new_web_app_alone(monkeypatch):
             return [tweet async for tweet in search(client, "NASA", limit=5)]
 
     assert len(asyncio.run(go())) == 5
+
+
+def test_live_new_app_lists_affiliates_notes_and_edits():
+    """The operations of x.com's new web app, whose query ids are the most likely to change."""
+    from xscrape.lists import list_members
+    from xscrape.search import search_lists
+    from xscrape.tweets import tweet_edits
+    from xscrape.tweets import tweet_notes
+    from xscrape.users import affiliates
+
+    async def go():
+        async with XClient(_settings()) as client:
+            [found] = [item async for item in search_lists(client, "space news", limit=1)]
+            members = [user async for user in list_members(client, found, limit=5)]
+            affiliated = [user async for user in affiliates(client, "NASA", limit=30)]
+            nasa_tweet = "2124903027370774900"
+            return members, affiliated, await tweet_notes(client, nasa_tweet), await tweet_edits(client, nasa_tweet)
+
+    members, affiliated, notes, versions = asyncio.run(go())
+    assert members and all(user.username for user in members)
+    assert len({user.id for user in affiliated}) == 30
+    assert isinstance(notes, list) and [version.id for version in versions] == ["2124903027370774900"]
+
+
+def test_live_communities():
+    from xscrape.communities import community_members
+    from xscrape.communities import community_tweets
+    from xscrape.communities import get_community
+
+    community = os.environ.get("XSCRAPE_TEST_COMMUNITY")  # an id: communities come and go, none is written here
+    if not community:
+        pytest.skip("set XSCRAPE_TEST_COMMUNITY to the id of a public community")
+
+    async def go():
+        async with XClient(_settings()) as client:
+            tweets = [tweet async for tweet in community_tweets(client, community, limit=30)]
+            members = [user async for user in community_members(client, community, limit=5)]
+            return await get_community(client, community), tweets, members
+
+    found, tweets, members = asyncio.run(go())
+    assert found.id == community and found.members and tweets and members

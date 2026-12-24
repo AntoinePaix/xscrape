@@ -12,8 +12,11 @@ from xscrape import operations
 from xscrape.client import BASE
 from xscrape.client import XClient
 from xscrape.errors import NotFoundError
+from xscrape.models import CommunityNote
 from xscrape.models import Tweet
 from xscrape.models import User
+from xscrape.parser import parse_note
+from xscrape.parser import parse_timeline
 from xscrape.parser import parse_tweet
 from xscrape.timelines import dig
 from xscrape.timelines import paginate
@@ -154,3 +157,31 @@ def _retweeters(data: dict, tid: str) -> dict:
     if timeline is None:  # {"retweeters_timeline": {}}; a tweet without retweets has an empty timeline
         raise NotFoundError(f"Tweet {tid}: not found")
     return timeline
+
+
+async def tweet_notes(client: XClient, tweet: str) -> list[CommunityNote]:
+    """The Community Notes proposed on a tweet (id or URL), shown under it or not: see their ``status``."""
+    tid = tweet_id(tweet)
+    operation = operations.get("TweetNotesPageQuery")
+    data = await client.graphql(operation, {**operation.variables, "tweetId": tid}, referer=f"{BASE}/i/status/{tid}")
+    result = dig(data, "post", "result")
+    if not result:
+        raise NotFoundError(f"Tweet {tid}: not found")
+    kinds = ("misleading_birdwatch_notes", "not_misleading_birdwatch_notes")
+    notes = [parse_note(note) for kind in kinds for note in dig(result, kind, "notes") or []]
+    return [note for note in notes if note]
+
+
+async def tweet_edits(client: XClient, tweet: str) -> list[Tweet]:
+    """The versions of a tweet (id or URL of any of them), newest first; the tweet alone if it was never edited."""
+    tid = tweet_id(tweet)
+    operation = operations.get("tweetEditHistoryQuery")
+    data = await client.graphql(operation, {**operation.variables, "tweetId": tid}, referer=f"{BASE}/i/status/{tid}")
+    result = dig(data, "tweet_result_by_rest_id", "result")
+    if not result:
+        raise NotFoundError(f"Tweet {tid}: not found")
+    history = dig(result.get("tweet") or result, "edit_history_timeline", "timeline")
+    versions = {version.id: version for version in parse_timeline(history or {}).tweets}
+    if not versions:
+        return [await get_tweet(client, tid)]
+    return sorted(versions.values(), key=lambda version: int(version.id), reverse=True)

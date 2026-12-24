@@ -26,8 +26,8 @@ app, with the session of your browser.
 Requires Python 3.11 or later.
 
 > **Status:** search (tweets, people, lists), profiles and their "About this account" panel, the tabs of a profile
-> (posts, replies, reposts, media), followers and following, single tweets and their replies, the tweets of a list, and
-> media downloads work.
+> (posts, replies, reposts, media), followers and following, single tweets with their replies, retweeters, edits and
+> Community Notes, lists, communities, and media downloads work.
 
 ## Installation
 
@@ -114,7 +114,14 @@ them out of the built package, so captures can be kept anywhere in the clone (fo
 | `xscrape tweet TWEET... [-i FILE] [-o FILE]` | Show a tweet (id or URL) as JSON, several as JSON Lines |
 | `xscrape replies TWEET [--sort ORDER] [-n LIMIT] [-o FILE]` | Print the replies to a tweet as JSON Lines |
 | `xscrape retweeters TWEET [-n LIMIT] [-o FILE]` | Print the accounts that retweeted a tweet as JSON Lines |
+| `xscrape notes TWEET [-o FILE]` | Print the Community Notes proposed on a tweet as JSON Lines |
+| `xscrape edits TWEET [-o FILE]` | Print the versions of an edited tweet as JSON Lines |
 | `xscrape list-tweets LIST [-n LIMIT] [-o FILE]` | Print the tweets of a list (id or URL) as JSON Lines |
+| `xscrape list-members LIST` / `list-subscribers LIST [-n LIMIT] [-o FILE]` | Print the members or subscribers of a list as JSON Lines |
+| `xscrape affiliates USERNAME [-n LIMIT] [-o FILE]` | Print the accounts affiliated with an organisation as JSON Lines |
+| `xscrape community COMMUNITY [-o FILE]` | Show a community (id or URL) as JSON |
+| `xscrape community-tweets COMMUNITY [-s QUERY] [-n LIMIT] [-o FILE]` | Print the tweets of a community as JSON Lines |
+| `xscrape community-members COMMUNITY [-n LIMIT] [-o FILE]` | Print the members of a community as JSON Lines |
 | `xscrape download USERNAME [-t TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of an account |
 | `xscrape download --search QUERY [-p TAB] [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of search results |
 | `xscrape download --list LIST [-n LIMIT] [-d DIR] [-c N]` | Download the photos, videos and GIFs of the tweets of a list |
@@ -145,6 +152,10 @@ jq -r .reply_to tweets.jsonl | grep -v null | xscrape tweet -i - # the tweets th
 xscrape replies 2124903027370774900 --sort recent -n 200     # its replies, newest first
 xscrape retweeters 2124903027370774900 -n 1000               # the accounts that retweeted it
 xscrape list-tweets https://x.com/i/lists/<id> -n 300        # the tweets of a list (find lists with search -p lists)
+xscrape list-members https://x.com/i/lists/<id>            # the accounts of the list
+xscrape affiliates NASA -n 200                             # @NASAHubble, @NASAWebb...
+xscrape community-tweets https://x.com/i/communities/<id> -s telescope   # what a community says about a subject
+xscrape notes https://x.com/NASA/status/2124903027370774900   # its Community Notes, shown or not
 xscrape download NASA -n 100                                 # its last 100 posts with media -> downloads/NASA/
 xscrape download NASA -t reposts -d ~/x -c 8                 # media of what it retweeted, 8 files at a time
 xscrape download --search "from:NASA filter:media" -n 50     # media of 50 search results -> downloads/search/from_NASA_filter_media/
@@ -281,6 +292,21 @@ and followers. `retweeters` prints the accounts that retweeted a tweet, one `Use
 most of them, not all (893 accounts for a NASA tweet with 1,012 retweets). `TWEET` is an id or a URL
 (`https://x.com/NASA/status/2124903027370774900`), `LIST` an id or a URL (`https://x.com/i/lists/<id>`). A deleted or
 hidden tweet, and a list that x.com does not show, are an error (exit code `1`).
+
+`notes` prints the Community Notes proposed on a tweet, whether x.com shows them or not: `text`, `urls`, `status`
+(`CurrentlyRatedHelpful` for a note that is shown, `NeedsMoreRatings`, `CurrentlyRatedNotHelpful`), `classification`
+and `tags` (why it was rated helpful). `edits` prints the versions of an edited tweet, newest first, or the tweet
+alone if it was never edited.
+
+`list-members`, `list-subscribers`, `affiliates` and `community-members` print one `User` per line, without the counts
+(`followers`, `following`, `tweets`) nor the creation date, which x.com does not send there. To get them:
+`xscrape affiliates NASA | jq -r '"id:" + .id' | xscrape user -i -` (one request per 100 accounts).
+
+`COMMUNITY` is an id or a URL (`https://x.com/i/communities/<id>`). `community-tweets` prints the pinned tweet, then the
+others; with `--search`, those that match, in x.com's order of relevance.
+
+These commands use operations of x.com's new web app (December 2026), read from its scripts. They have no feature flags,
+and their query ids are the most likely to change.
 
 `tweet` and `user` take several values at once, as arguments or with `-i FILE`, and fetch them 100 per request:
 `TweetResultsByRestIds` for tweets, `UsersByScreenNames` for usernames and `UsersByRestIds` for user ids (a
@@ -434,7 +460,12 @@ async with XClient(Settings.load()) as client, Cache(cache_path()) as cache:
 ```
 
 `with_media(tweets, limit)` keeps the tweets that have files, and `user_media(client, user, limit=…)` reads the media
-tab with the fallback above. `jobs_from` takes any async iterator of tweets, so the media of search results download
+tab with the fallback above. `list_members(client, list)`, `list_subscribers(client, list)`, `affiliates(client, "NASA")`,
+`community_tweets(client, community, query=None)` and `community_members(client, community)` work like the functions
+above; `await get_community(client, community)`, `await tweet_notes(client, tweet)` and `await tweet_edits(client,
+tweet)` return a `Community`, a list of `CommunityNote` and a list of `Tweet`.
+
+`jobs_from` takes any async iterator of tweets, so the media of search results download
 the same way:
 
 ```python
@@ -574,8 +605,9 @@ src/xscrape/
 ├── timelines.py    # paging through a timeline by its cursor
 ├── search.py       # search: tweets, people, lists
 ├── users.py        # profiles, "About this account", the tabs of a profile, followers and following
-├── tweets.py       # tweets by id, the replies to a tweet, its retweeters
-├── lists.py        # the tweets of a list
+├── tweets.py       # tweets by id, the replies to a tweet, its retweeters, notes and edits
+├── lists.py        # the tweets, members and subscribers of a list
+├── communities.py  # communities: description, tweets, members
 ├── cache.py        # SQLite cache of the accounts seen (aiosqlite)
 ├── downloader.py   # media downloads: asyncio queue of workers, aiofiles
 ├── parser.py       # GraphQL answers -> Tweet / User / Media
@@ -583,7 +615,7 @@ src/xscrape/
 ├── operations.py   # GraphQL operations: query ids, feature flags, operations.json
 ├── curl_import.py  # session and operation from a request copied as cURL
 ├── proxies.py      # proxy parsing, rotation and failover
-├── models.py       # Tweet / User / Media / TwitterList / AccountAbout
+├── models.py       # Tweet / User / Media / TwitterList / AccountAbout / Community / CommunityNote
 └── errors.py       # error classes shown without a traceback
 tests/              # pytest suite (fixtures: made-up answers in x.com's shape), live smoke tests
 ```
