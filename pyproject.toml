@@ -60,7 +60,7 @@ source-exclude = ["*.curl", "*.har", ".env", ".env.*", "token.json"]
 wheel-exclude = ["*.curl", "*.har", ".env", ".env.*", "token.json"]
 
 [build-system]
-requires = ["uv_build>=0.12,<0.13"]
+requires = ["uv_build>=0.14,<0.15"]  # 0.14 writes the pax sdists PyPI is going to require
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
