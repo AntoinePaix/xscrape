@@ -20,6 +20,7 @@ from xscrape.config import Settings
 from xscrape.errors import AuthError
 from xscrape.errors import NotFoundError
 from xscrape.errors import RateLimitError
+from xscrape.errors import WebAppError
 from xscrape.errors import XError
 from xscrape.operations import Operation
 from xscrape.proxies import ProxyPool
@@ -27,10 +28,14 @@ from xscrape.proxies import Rotation
 from xscrape.proxies import mask_proxy
 from xscrape.transaction import OndemandCache
 from xscrape.transaction import TransactionIds
+from xscrape.transaction import entry_url
+from xscrape.transaction import id_script_url
+from xscrape.transaction import startup_url
 
 BASE = "https://x.com"
-# The pages that may serve x.com's responsive-web app, which names its main and ondemand.s scripts, in the order they
-# are tried. Since December 2026, /home and the other pages serve a new app (x-web) without them; /i/jf/ does not.
+# The pages the bearer token and the transaction ids are read from, in the order they are tried. /i/jf/ still serves
+# x.com's former web app (responsive-web), which names its main and ondemand.s scripts; /home and the other pages serve
+# the new one (x-web), where the same data is found differently.
 HOME_PAGES = (f"{BASE}/i/jf/", f"{BASE}/home")
 RETRY_STATUSES = frozenset({500, 502, 503, 504})
 RETRY_PAUSE = 2.0  # seconds before the first retry; doubled for each later one
@@ -38,6 +43,8 @@ MAX_RATE_LIMIT_WAIT = 15 * 60.0  # x.com rate-limit windows last 15 minutes
 # The web app's bearer token is a constant of its main script.
 MAIN_SCRIPT = re.compile(r'https://abs\.twimg\.com/responsive-web/client-web[^"\']*/main\.[0-9a-f]+\.js')
 BEARER = re.compile(r'"(AAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%]{60,})"')
+
+PAGE_BEARER = re.compile(r"Bearer (AAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%]{60,})")  # in the pages of the new web app
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +82,7 @@ class XClient:
         self.bearer = settings.bearer
         self.transaction_ids = transaction_ids
         self.ondemand_cache = ondemand_cache
-        self._home_html: str | None = None
+        self._pages: dict[str, str] = {}  # the pages of HOME_PAGES already fetched
         self._transactions: TransactionIds | None = None
         # A logged-in session should keep one address: stick to a proxy until it fails.
         self.proxies = proxies if isinstance(proxies, ProxyPool) else ProxyPool(proxies or (), rotation=Rotation.sticky)
@@ -171,60 +178,77 @@ class XClient:
             headers["user-agent"] = self.settings.user_agent
         return headers
 
-    async def _home(self) -> str:
-        """A page of x.com's responsive-web app (fetched once): it names the main and ``ondemand.s`` scripts, and holds
-        the transaction-id key. The first of ``HOME_PAGES`` that serves this app."""
-        if self._home_html is None:
-            html = ""
-            for url in HOME_PAGES:
-                html = (await self._send("GET", url)).text or ""
-                if "ondemand.s" in html or MAIN_SCRIPT.search(html):
-                    break
-                log.debug("%s does not serve the responsive-web app", url)
-            self._home_html = html
-        return self._home_html
+    async def _page(self, url: str) -> str:
+        """A page of ``HOME_PAGES`` (fetched once)."""
+        if url not in self._pages:
+            self._pages[url] = (await self._send("GET", url)).text or ""
+        return self._pages[url]
 
     async def ensure_bearer(self) -> str:
-        """The bearer token of the web app: from the settings, else read from x.com's main script."""
+        """The bearer token of the web app: from the settings, else read from x.com's pages or main script."""
         if self.bearer:
             return self.bearer
-        script = MAIN_SCRIPT.search(await self._home())
-        if not script:
-            raise XError("Could not find the main script of x.com: set XSCRAPE_BEARER (see README).")
-        match = BEARER.search((await self._send("GET", script.group(0))).text or "")
-        if not match:
-            raise XError("Could not find the bearer token in x.com's main script: set XSCRAPE_BEARER (see README).")
-        self.bearer = match.group(1)
-        log.debug("Bearer token read from %s", script.group(0))
-        return self.bearer
+        for url in HOME_PAGES:
+            page = await self._page(url)
+            match = PAGE_BEARER.search(page)  # the new web app has it in the page
+            script = MAIN_SCRIPT.search(page)
+            if not match and script:
+                match = BEARER.search((await self._send("GET", script.group(0))).text or "")
+            if match:
+                self.bearer = match.group(1)
+                log.debug("Bearer token read from %s", url)
+                return self.bearer
+        raise XError("Could not find the bearer token of x.com's web app: set XSCRAPE_BEARER (see README).")
 
     async def ensure_transactions(self, *, fresh: bool = False) -> TransactionIds | None:
-        """The generator of ``x-client-transaction-id`` values, built from the home page on first use.
+        """The generator of ``x-client-transaction-id`` values, built on first use from the first of ``HOME_PAGES``
+        that allows it.
 
-        The ``ondemand.s`` script comes from ``ondemand_cache`` when it holds a recent copy, unless ``fresh``.
+        The script it needs comes from ``ondemand_cache`` when it holds a recent copy, unless ``fresh``.
         """
         if self.transaction_ids and self._transactions is None:
-            home = await self._home()
-            url = TransactionIds.ondemand_url(home)
-            cache = self.ondemand_cache
-            script = None if fresh or cache is None else await cache.get(url)
-            if script is None:
-                script = (await self._send("GET", url)).text or ""
-                if cache is not None:
-                    await cache.put(url, script)
-            else:
-                log.debug("%s from %s", url.rsplit("/", 1)[-1], cache.directory if cache else "")
+            error: WebAppError | None = None
+            for url in HOME_PAGES:
                 try:
-                    self._transactions = TransactionIds(home, script)
-                except XError:  # an unusable saved copy: download it again
-                    log.info("The saved %s is unusable, downloading it again", url.rsplit("/", 1)[-1])
-                    script = (await self._send("GET", url)).text or ""
-                    if cache is not None:
-                        await cache.put(url, script)
-            if self._transactions is None:
-                self._transactions = TransactionIds(home, script)
-            log.debug("x-client-transaction-id generator ready")
+                    self._transactions = await self._build_transactions(await self._page(url), fresh=fresh)
+                except WebAppError as exc:
+                    log.debug("No transaction id from %s: %s", url, exc)
+                    error = exc
+                else:
+                    log.debug("x-client-transaction-id generator ready, from %s", url)
+                    return self._transactions
+            if error:
+                raise error
         return self._transactions
+
+    async def _build_transactions(self, page: str, *, fresh: bool) -> TransactionIds:
+        entry = entry_url(page)
+        # the script is saved under the URL the page names: ondemand.s itself, or the entry script of the new app
+        url = entry if entry and "ondemand.s" not in page else TransactionIds.ondemand_url(page)
+        name = url.rsplit("/", 1)[-1]
+        cache = self.ondemand_cache
+        saved = None if fresh or cache is None else await cache.get(url)
+        if saved is not None:
+            try:
+                transactions = TransactionIds(page, saved)
+            except WebAppError:
+                log.info("The saved %s is unusable, downloading it again", name)
+            else:
+                log.debug("%s from the cache", name)
+                return transactions
+        script = await self._new_app_script(url) if url == entry else await self._script(url)
+        transactions = TransactionIds(page, script)
+        if cache is not None:
+            await cache.put(url, script)
+        return transactions
+
+    async def _script(self, url: str) -> str:
+        return (await self._send("GET", url)).text or ""
+
+    async def _new_app_script(self, entry: str) -> str:
+        """The script that replaces ``ondemand.s`` in x.com's new web app, found from its entry script."""
+        startup = startup_url(entry, await self._script(entry))
+        return await self._script(id_script_url(startup, await self._script(startup)))
 
     async def graphql(self, operation: Operation, variables: dict[str, Any], *, referer: str = BASE) -> dict[str, Any]:
         """Call a GraphQL operation and return its decoded ``data``."""
@@ -233,7 +257,8 @@ class XClient:
         if resp.status_code == 404 and self._transactions is not None:
             # A new x.com build changes the transaction-id key: reload it once before giving up.
             log.info("%s: HTTP 404, reloading x.com's home page for a fresh x-client-transaction-id", operation.name)
-            self._home_html = self._transactions = None
+            self._pages.clear()
+            self._transactions = None
             await self.ensure_transactions(fresh=True)  # not the saved ondemand.s: it may be what failed
             resp = await self._call(operation, variables, referer)
         return self._decode(resp, operation.name)

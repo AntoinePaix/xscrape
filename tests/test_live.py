@@ -156,3 +156,16 @@ def test_live_retweeters():
 
     accounts = asyncio.run(go())
     assert len({u.id for u in accounts}) == 50  # more than one page
+
+
+def test_live_new_web_app_alone(monkeypatch):
+    """The fallback for the day /i/jf/ stops serving x.com's former web app: bearer and transaction ids from /home."""
+    from xscrape import client as client_module
+
+    monkeypatch.setattr(client_module, "HOME_PAGES", ("https://x.com/home",))
+
+    async def go():
+        async with XClient(Settings(cookies=_settings().cookies)) as client:
+            return [tweet async for tweet in search(client, "NASA", limit=5)]
+
+    assert len(asyncio.run(go())) == 5

@@ -80,7 +80,7 @@ xscrape config show                       # where the session comes from, known 
 | Variable | Description |
 | --- | --- |
 | `XSCRAPE_COOKIES` | Cookies of the session, as `name=value; name2=value2` (`auth_token` and `ct0` at least) |
-| `XSCRAPE_BEARER` | Bearer token of the web app; without it, it is read from x.com's main script |
+| `XSCRAPE_BEARER` | Bearer token of the web app; without it, it is read from x.com's web app |
 | `XSCRAPE_USER_AGENT` | User agent sent with the requests; default: the impersonated browser's |
 | `XSCRAPE_ENV_FILE` | Path of a `.env` file to load first |
 | `XSCRAPE_CACHE_DIR` | Folder of the cache: the users database and x.com's `ondemand.s` script (default `~/.cache/xscrape`) |
@@ -403,7 +403,7 @@ async def main():
 asyncio.run(main())
 ```
 
-`Settings` also takes `bearer` (the token of the web app; without it, it is read from x.com's main script on the first
+`Settings` also takes `bearer` (the token of the web app; without it, it is read from x.com's web app on the first
 call) and `user_agent` (the one of the impersonated browser by default). A whole cookie string copied from the browser
 can be split with `parse_cookies("auth_token=…; ct0=…; lang=en")` of `xscrape.config`. `auth_token` gives full access
 to the account, like its password: read it from the environment or from a file ignored by git, never write it in a
@@ -468,11 +468,15 @@ script is downloaded once per client). Errors raise `xscrape.XError` subclasses 
   method, the path, the time and keys of x.com's home page and `ondemand.s` script, by the
   [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library. xscrape fetches its inputs
   through its own session and proxies:
-  - the page `x.com/i/jf/`, once per run (`/home` if it stops working): it holds the key and names the current
-    `ondemand.s` script, which the other pages of x.com no longer do since its new web app (December 2026);
+  - the page `x.com/i/jf/`, once per run: it holds the key and names the current `ondemand.s` script. It is one of the
+    last pages of x.com to serve its former web app;
   - the `ondemand.s` script (`abs.twimg.com/responsive-web/client-web/ondemand.s.<hash>a.js`), from the cache when
     a copy less than 24 hours old is saved, else from x.com, then saved. Its URL names its content, so a copy stays
     valid until x.com ships another script; the 24-hour refresh is a safety net. This saves one request per run.
+
+  If `/i/jf/` stops serving the former web app, xscrape falls back to the new one, on `x.com/home`: the same key is in
+  the page, and the script that replaces `ondemand.s` is found from the entry script the page names (three downloads,
+  about 1 MB, then cached for 24 hours the same way). The bearer token is read from that page too.
 
   The ids are then computed locally for each call. If a call still gets a `404` (a new x.com build changes the
   keys), xscrape downloads the home page and the script again, ignoring the saved copy, and tries the call once more.

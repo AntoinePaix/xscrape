@@ -961,7 +961,7 @@ def cache_stats() -> None:
 
     async def work(cache: Cache) -> None:
         console.print(f"[bold]{cache.path}[/]: {await cache.count()} user(s)")
-        scripts = sorted(ondemand_dir().glob("ondemand.s.*.js"))
+        scripts = OndemandCache(ondemand_dir()).files()
         for script in scripts:
             age = (time.time() - script.stat().st_mtime) / 3600
             console.print(f"[bold]{script}[/]: saved {age:.1f} h ago (downloaded again after 24 h)")

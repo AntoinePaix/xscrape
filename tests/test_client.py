@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -221,3 +222,75 @@ def test_no_page_with_the_ondemand_script_is_a_clean_error():
     new_app = FakeResponse(200, text=NEW_APP)
     with pytest.raises(XError, match=r"x\.com has probably changed its web app"):
         call(new_app, new_app, transaction_ids=True)
+
+
+# ---------------------------------------- x.com's new web app, when /i/jf/ no longer serves the former one
+WEB = "https://abs.twimg.com/x-web/x-web"
+ENTRY_URL = f"{WEB}/entry-client-c1acf086b7639.js"
+PAGE_TOKEN = "AAAAAAAAAAAAAAAAAAAAA" + "y" * 70
+NEW_HOME = re.sub(r"<script>.*?</script>", "", HOME).replace(
+    "</body>",
+    '<style id="loading-x-anim-css"></style><div id="loading-x-anim-svgs"></div>'
+    f'<script src="{ENTRY_URL}"></script><script>h={{"Authorization":"Bearer {PAGE_TOKEN}"}}</script></body>',
+)
+ENTRY_JS = 'const d=["assets/ce11fd5967b8a.js","assets/startup-dynamic-c40a2ff89a901.js"]'
+STARTUP_JS = "import(`./cother.js`).then(e=>e.x);yc??=R(()=>import(`./ccd75439ae229.js`).then(e=>e.default()),m([0]))"
+NEW_APP_SCRIPTS = [ENTRY_URL, f"{WEB}/assets/startup-dynamic-c40a2ff89a901.js", f"{WEB}/assets/ccd75439ae229.js"]
+
+
+def new_app_answers() -> list[FakeResponse]:
+    return [FakeResponse(200, text=text) for text in (NEW_HOME, ENTRY_JS, STARTUP_JS, ONDEMAND_JS)]
+
+
+GONE = FakeResponse(404, text="<html>Nothing to see here</html>")
+
+
+def urls(session: FakeSession) -> list[str]:
+    return [url for _, url, _ in session.requests]
+
+
+def test_new_web_app_when_the_former_one_is_gone(tmp_path):
+    from xscrape.transaction import OndemandCache
+
+    cache = OndemandCache(tmp_path)
+    no_bearer = Settings(cookies=SETTINGS.cookies)
+    data, first = call(
+        GONE, *new_app_answers(), ok({"a": 1}), settings=no_bearer, transaction_ids=True, ondemand_cache=cache
+    )
+    assert data == {"a": 1}
+    assert urls(first)[:-1] == ["https://x.com/i/jf/", "https://x.com/home", *NEW_APP_SCRIPTS]
+    headers = first.requests[-1][2]["headers"]
+    assert headers["authorization"] == f"Bearer {PAGE_TOKEN}"  # read from the page: no main script any more
+    assert len(headers["x-client-transaction-id"]) > 80
+    assert [path.name for path in cache.files()] == ["entry-client-c1acf086b7639.js"]
+
+    # another run: the script comes from the cache, only the pages are fetched
+    _, second = call(GONE, FakeResponse(200, text=NEW_HOME), ok({}), transaction_ids=True, ondemand_cache=cache)
+    assert urls(second)[:-1] == ["https://x.com/i/jf/", "https://x.com/home"]
+    assert cache.clear() == 1
+
+
+def test_new_web_app_when_the_former_one_is_half_removed():
+    home = FakeResponse(200, text=HOME)  # the page is there, its ondemand.s script is not
+    _, session = call(home, GONE, *new_app_answers(), ok({}), transaction_ids=True)
+    assert urls(session)[:-1] == ["https://x.com/i/jf/", ONDEMAND_URL, "https://x.com/home", *NEW_APP_SCRIPTS]
+
+
+@pytest.mark.parametrize(
+    ("entry", "startup", "message"),
+    [("nothing", None, "startup script"), (ENTRY_JS, "nothing", "transaction-id script")],
+)
+def test_new_web_app_changed_again_is_a_clean_error(entry, startup, message):
+    answers = [FakeResponse(200, text=text) for text in (NEW_HOME, entry, startup) if text]
+    with pytest.raises(XError, match=message):
+        call(GONE, *answers, transaction_ids=True)
+
+
+def test_a_network_error_does_not_try_the_other_page():
+    with pytest.raises(XError, match="Network error"):
+        call(RequestException("reset"), retries=0, transaction_ids=True)
+
+
+def test_no_bearer_anywhere_is_a_clean_error():
+    with pytest.raises(XError, match="XSCRAPE_BEARER"):
+        call(GONE, GONE, settings=Settings(cookies=SETTINGS.cookies))

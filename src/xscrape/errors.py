@@ -19,3 +19,7 @@ class NotFoundError(XError):
 
 class RateLimitError(XError):
     """The rate limit of an endpoint is used up and waiting was not allowed."""
+
+
+class WebAppError(XError):
+    """A page or a script of x.com's web app does not have the expected content: x.com changed it."""
