@@ -468,7 +468,8 @@ script is downloaded once per client). Errors raise `xscrape.XError` subclasses 
   method, the path, the time and keys of x.com's home page and `ondemand.s` script, by the
   [XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction) library. xscrape fetches its inputs
   through its own session and proxies:
-  - the home page, once per run: it holds the key and names the current `ondemand.s` script;
+  - the page `x.com/i/jf/`, once per run (`/home` if it stops working): it holds the key and names the current
+    `ondemand.s` script, which the other pages of x.com no longer do since its new web app (December 2026);
   - the `ondemand.s` script (`abs.twimg.com/responsive-web/client-web/ondemand.s.<hash>a.js`), from the cache when
     a copy less than 24 hours old is saved, else from x.com, then saved. Its URL names its content, so a copy stays
     valid until x.com ships another script; the 24-hour refresh is a safety net. This saves one request per run.

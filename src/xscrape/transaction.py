@@ -47,7 +47,10 @@ class TransactionIds:
         try:
             return get_ondemand_file_url(_soup(home_html))
         except (AttributeError, IndexError) as exc:  # a regex did not match
-            raise XError("Cannot find the ondemand.s script in x.com's home page.") from exc
+            raise XError(
+                "Cannot find the ondemand.s script in x.com's pages: x.com has probably changed its web app. Look for "
+                "a newer version of xscrape (https://github.com/AntoinePaix/xscrape/issues).",
+            ) from exc
 
     def generate(self, method: str, path: str) -> str:
         return self._ct.generate_transaction_id(method=method.upper(), path=path)

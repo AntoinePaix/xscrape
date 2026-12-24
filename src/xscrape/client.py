@@ -29,6 +29,9 @@ from xscrape.transaction import OndemandCache
 from xscrape.transaction import TransactionIds
 
 BASE = "https://x.com"
+# The pages that may serve x.com's responsive-web app, which names its main and ondemand.s scripts, in the order they
+# are tried. Since December 2026, /home and the other pages serve a new app (x-web) without them; /i/jf/ does not.
+HOME_PAGES = (f"{BASE}/i/jf/", f"{BASE}/home")
 RETRY_STATUSES = frozenset({500, 502, 503, 504})
 RETRY_PAUSE = 2.0  # seconds before the first retry; doubled for each later one
 MAX_RATE_LIMIT_WAIT = 15 * 60.0  # x.com rate-limit windows last 15 minutes
@@ -169,9 +172,16 @@ class XClient:
         return headers
 
     async def _home(self) -> str:
-        """x.com's home page (fetched once): it names the main script, and holds the transaction-id key."""
+        """A page of x.com's responsive-web app (fetched once): it names the main and ``ondemand.s`` scripts, and holds
+        the transaction-id key. The first of ``HOME_PAGES`` that serves this app."""
         if self._home_html is None:
-            self._home_html = (await self._send("GET", f"{BASE}/home")).text or ""
+            html = ""
+            for url in HOME_PAGES:
+                html = (await self._send("GET", url)).text or ""
+                if "ondemand.s" in html or MAIN_SCRIPT.search(html):
+                    break
+                log.debug("%s does not serve the responsive-web app", url)
+            self._home_html = html
         return self._home_html
 
     async def ensure_bearer(self) -> str:

@@ -127,7 +127,7 @@ def test_bearer_is_read_from_the_main_script():
     home = FakeResponse(200, text=f'<script src="{script}"></script>')
     main = FakeResponse(200, text=f'a="{token}",b=1')
     _, session = call(home, main, ok({}), settings=Settings(cookies=SETTINGS.cookies))
-    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/home", script]
+    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/i/jf/", script]
     assert session.requests[2][2]["headers"]["authorization"] == f"Bearer {token}"
 
 
@@ -140,7 +140,7 @@ def test_transaction_id_header():
     _, session = call(
         FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS), ok({}), ok({}), transaction_ids=True
     )
-    assert [url for _, url, _ in session.requests[:2]] == ["https://x.com/home", ONDEMAND_URL]
+    assert [url for _, url, _ in session.requests[:2]] == ["https://x.com/i/jf/", ONDEMAND_URL]
     assert len(session.requests[2][2]["headers"]["x-client-transaction-id"]) > 80
 
 
@@ -158,7 +158,7 @@ def test_home_page_is_fetched_once_for_the_bearer_and_the_transaction_id():
         transaction_ids=True,
     )
     assert [url for _, url, _ in session.requests] == [
-        "https://x.com/home",
+        "https://x.com/i/jf/",
         script,
         ONDEMAND_URL,
         "https://x.com/i/api/graphql/Q1/SearchTimeline",
@@ -179,11 +179,11 @@ def test_ondemand_script_is_reused_from_disk(tmp_path):
     cache = OndemandCache(tmp_path)
     home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
     _, first = call(home, ondemand, ok({}), transaction_ids=True, ondemand_cache=cache)
-    assert [url for _, url, _ in first.requests][:2] == ["https://x.com/home", ONDEMAND_URL]
+    assert [url for _, url, _ in first.requests][:2] == ["https://x.com/i/jf/", ONDEMAND_URL]
 
     _, second = call(home, ok({}), transaction_ids=True, ondemand_cache=cache)  # another run
     assert [url for _, url, _ in second.requests] == [
-        "https://x.com/home",
+        "https://x.com/i/jf/",
         "https://x.com/i/api/graphql/Q1/SearchTimeline",
     ]
     assert second.requests[1][2]["headers"]["x-client-transaction-id"]
@@ -197,7 +197,7 @@ def test_unusable_saved_script_and_404_download_it_again(tmp_path):
     cache.path(ONDEMAND_URL).write_text("not the script")
     home, ondemand = FakeResponse(200, text=HOME), FakeResponse(200, text=ONDEMAND_JS)
     _, session = call(home, ondemand, ok({}), transaction_ids=True, ondemand_cache=cache)
-    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/home", ONDEMAND_URL]
+    assert [url for _, url, _ in session.requests][:2] == ["https://x.com/i/jf/", ONDEMAND_URL]
     assert cache.path(ONDEMAND_URL).read_text() == ONDEMAND_JS  # replaced
 
     # a 404 with a good saved copy: the retry downloads home and the script again, not the saved copy
@@ -205,4 +205,19 @@ def test_unusable_saved_script_and_404_download_it_again(tmp_path):
         home, FakeResponse(404, {}), home, ondemand, ok({"z": 1}), transaction_ids=True, ondemand_cache=cache
     )
     assert data == {"z": 1}
-    assert [url for _, url, _ in session.requests][2:4] == ["https://x.com/home", ONDEMAND_URL]
+    assert [url for _, url, _ in session.requests][2:4] == ["https://x.com/i/jf/", ONDEMAND_URL]
+
+
+NEW_APP = '<html><meta name="twitter-site-verification" content="a2V5"/><script src="/x-web/entry.js"></script></html>'
+
+
+def test_home_page_falls_back_when_a_page_serves_the_new_app():
+    new_app, home = FakeResponse(200, text=NEW_APP), FakeResponse(200, text=HOME)
+    _, session = call(new_app, home, FakeResponse(200, text=ONDEMAND_JS), ok({}), transaction_ids=True)
+    assert [url for _, url, _ in session.requests][:3] == ["https://x.com/i/jf/", "https://x.com/home", ONDEMAND_URL]
+
+
+def test_no_page_with_the_ondemand_script_is_a_clean_error():
+    new_app = FakeResponse(200, text=NEW_APP)
+    with pytest.raises(XError, match=r"x\.com has probably changed its web app"):
+        call(new_app, new_app, transaction_ids=True)
